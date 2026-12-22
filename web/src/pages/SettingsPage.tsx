@@ -512,7 +512,7 @@ export function SettingsPage() {
               </div>
               <small>
                 Paste it in AIOMetadata under Configure → Providers → Trailer provider → “Addon”. Changes can
-                take a day to appear in Odin.
+                take a day to appear in your client.
               </small>
             </div>
             {profile.managed && (
@@ -844,7 +844,7 @@ export function SettingsPage() {
                   <span>
                     Also return meta.links (Fusion format)
                     <small>
-                      Not verified with any client. AIOMetadata, Odin, Stremio and Nuvio read trailerStreams
+                      Not verified with any client. AIOMetadata and the clients behind it read trailerStreams
                       only.
                     </small>
                   </span>
