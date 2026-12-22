@@ -1,0 +1,15 @@
+node_modules
+dist
+web/dist
+.git
+.github
+.env
+.env.*
+data
+test
+docs
+*.md
+!THIRD_PARTY_NOTICES.md
+compose*.yaml
+release-please-config.json
+.release-please-manifest.json

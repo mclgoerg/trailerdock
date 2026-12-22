@@ -1,0 +1,23 @@
+{
+ "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2FuYXRvbWllZWluZXNmYWxsczI",
+ "title": "Anatomie eines Falls",
+ "coreAssetType": "SINGLE",
+ "trailer": {
+  "binaryFeatures": [],
+  "coreAssetType": "EXTRA_TRAILER",
+  "duration": 33,
+  "links": {
+   "target": {
+    "href": "https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS92aWRlby0xMDk0NQ?devicetype=pc&embedded=true",
+    "id": "Y3JpZDovL2FyZC5kZS92aWRlby0xMDk0NQ",
+    "partner": "ard",
+    "title": "Trailer: Anatomie eines Falls",
+    "type": "application/vnd.ard.page+json",
+    "urlId": "Y3JpZDovL2FyZC5kZS92aWRlby0xMDk0NQ"
+   }
+  },
+  "maturityContentRating": null,
+  "synopsis": "In dem Justiz- und Beziehungsdrama feierte Sandra Hüller einen Welterfolg, der ihr den französischen Filmpreis César sowie eine Nominierung für den Oscar und den Golden Globe als beste Darstellerin einbrachte. Als Angeklagte in einem Mordprozess führt die Starschauspielerin in die Abgründe eines komplexen Paarlebens – und in eine emotionale Todeszone von Egoismus, Schuld und Manipulation. Die Autorenfilmerin Justine Triet und ihr Ehemann Arthur Harari schrieben „La Hüller“ die Hauptrolle auf den Leib und gewannen den Oscar für das beste Originaldrehbuch. Vier weitere Nominierungen, die Goldene Palme in Cannes und zahlreiche Auszeichnungen machten „Anatomie eines Falls“ zum herausragenden Arthouse-Film des Jahres 2023.",
+  "title": "Trailer: Anatomie eines Falls"
+ }
+}

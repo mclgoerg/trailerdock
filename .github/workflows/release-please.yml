@@ -1,0 +1,25 @@
+name: Release Please
+
+# Keeps a single standing "release PR" up to date on every push to main (version bump in package.json and
+# package-lock.json, CHANGELOG.md entry) computed from the Conventional Commit PR titles since the last release.
+# A release only happens when a human merges that PR; the vX.Y.Z tag it pushes triggers image.yml.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        with:
+          # A fine-grained PAT (Contents and Pull requests, read/write), not the default GITHUB_TOKEN: a tag pushed
+          # with GITHUB_TOKEN never triggers other workflows (image.yml), and a PR it opens gets no checks.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}

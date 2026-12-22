@@ -1,0 +1,324 @@
+{
+ "MediaContainer": {
+  "librarySectionID": "home",
+  "librarySectionTitle": "Metadata",
+  "offset": 0,
+  "totalSize": 2,
+  "identifier": "tv.plex.provider.metadata",
+  "size": 2,
+  "Metadata": [
+   {
+    "guid": "plex://clip/63a091a9244cd201463e9fd3",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-371008",
+    "ratingKey": "iva-371008",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1671461982,
+    "duration": 111000,
+    "extraType": 1,
+    "originallyAvailableAt": "2022-12-19",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/371008/85e96c97d38e1f30d18cf93635aad57c.jpg",
+    "title": "Oppenheimer (Italian Trailer 1)",
+    "userState": false,
+    "year": 2022,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 878,
+      "width": 1920,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=371008&videokbrate=5000&h=97a4e1753e1317fb785f092ac58316fe",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a091a9244cd201463e9fd3/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 878,
+          "streamType": 1,
+          "width": 1920,
+          "id": "63a091a9244cd201463e9fd3-6afe0c16d74e217d1ea8d981",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Italian",
+          "streamType": 2,
+          "id": "63a091a9244cd201463e9fd3-6afe0c16d74e217d1ea8d982",
+          "languageCode": "it",
+          "displayTitle": "Italian (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 585,
+      "width": 1280,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=371008&videokbrate=5000&h=97a4e1753e1317fb785f092ac58316fe",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a091a9244cd201463e9fd3/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 585,
+          "streamType": 1,
+          "width": 1280,
+          "id": "63a091a9244cd201463e9fd3-6afe0c16d74e217d1ea8d983",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Italian",
+          "streamType": 2,
+          "id": "63a091a9244cd201463e9fd3-6afe0c16d74e217d1ea8d984",
+          "languageCode": "it",
+          "displayTitle": "Italian (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 219,
+      "width": 480,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=371008&videokbrate=5000&h=97a4e1753e1317fb785f092ac58316fe",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a091a9244cd201463e9fd3/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 219,
+          "streamType": 1,
+          "width": 480,
+          "id": "63a091a9244cd201463e9fd3-6afe0c16d74e217d1ea8d985",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Italian",
+          "streamType": 2,
+          "id": "63a091a9244cd201463e9fd3-6afe0c16d74e217d1ea8d986",
+          "languageCode": "it",
+          "displayTitle": "Italian (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Oppenheimer (Italian Trailer 1)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/371008/85e96c97d38e1f30d18cf93635aad57c.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64593a8932b673c03805e3c2",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-321050",
+    "ratingKey": "iva-321050",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1683555411,
+    "duration": 188000,
+    "extraType": 1,
+    "originallyAvailableAt": "2023-05-08",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/321050/1100eda26b3ccb5ae4a7ab5b210cb453.jpg",
+    "title": "Oppenheimer (Italian Trailer 2)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 876,
+      "width": 1920,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=321050&videokbrate=5000&h=120c01199914f87799ab414117059005",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c2/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 876,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64593a8932b673c03805e3c2-6afe0c16d74e217d1ea8d953",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Italian",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c2-6afe0c16d74e217d1ea8d954",
+          "languageCode": "it",
+          "displayTitle": "Italian (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 584,
+      "width": 1280,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=321050&videokbrate=5000&h=120c01199914f87799ab414117059005",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c2/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 584,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64593a8932b673c03805e3c2-6afe0c16d74e217d1ea8d955",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Italian",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c2-6afe0c16d74e217d1ea8d956",
+          "languageCode": "it",
+          "displayTitle": "Italian (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 219,
+      "width": 480,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=321050&videokbrate=5000&h=120c01199914f87799ab414117059005",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c2/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 219,
+          "streamType": 1,
+          "width": 480,
+          "id": "64593a8932b673c03805e3c2-6afe0c16d74e217d1ea8d957",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Italian",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c2-6afe0c16d74e217d1ea8d958",
+          "languageCode": "it",
+          "displayTitle": "Italian (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Oppenheimer (Italian Trailer 2)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/321050/1100eda26b3ccb5ae4a7ab5b210cb453.jpg"
+     }
+    ]
+   }
+  ]
+ }
+}

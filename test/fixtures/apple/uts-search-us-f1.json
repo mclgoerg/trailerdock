@@ -1,0 +1,144 @@
+{
+ "data": {
+  "canvas": {
+   "shelves": [
+    {
+     "items": [
+      {
+       "type": "Movie",
+       "title": "Interstellar",
+       "id": "umc.cmc.1vrwat5k1ucm5k42q97ioqyq3",
+       "releaseDate": 1415318400000
+      },
+      {
+       "type": "Movie",
+       "title": "Napoleon",
+       "id": "umc.cmc.25k80oxl3vo69c8rimk8v81s1",
+       "releaseDate": 1700611200000
+      },
+      {
+       "type": "Movie",
+       "title": "The Gorge",
+       "id": "umc.cmc.26o403koqo2klixc0jtqy6tmc",
+       "releaseDate": 1739491200000
+      },
+      {
+       "type": "Movie",
+       "title": "Mayday",
+       "id": "umc.cmc.shin43vzfoz3h4ggx41z8rf",
+       "releaseDate": 1788480000000
+      },
+      {
+       "type": "Show",
+       "title": "See",
+       "id": "umc.cmc.3s4mgg2y7h95fks9gnc4pw13m",
+       "releaseDate": 1572566400000
+      },
+      {
+       "type": "Movie",
+       "title": "Fountain of Youth",
+       "id": "umc.cmc.z5xrwbjg3gergiowhrzg61tq",
+       "releaseDate": 1747958400000
+      },
+      {
+       "type": "Movie",
+       "title": "F1 The Movie",
+       "id": "umc.cmc.3t6dvnnr87zwd4wmvpdx5came",
+       "releaseDate": 1750982400000
+      },
+      {
+       "type": "Movie",
+       "title": "The Last Samurai",
+       "id": "umc.cmc.4vzvtd5vh1p5isy91y7zsj0y9",
+       "releaseDate": 1070064000000
+      },
+      {
+       "type": "Movie",
+       "title": "Argylle",
+       "id": "umc.cmc.3qy6j44hfqtekx6fx3yzh9w8i",
+       "releaseDate": 1706832000000
+      },
+      {
+       "type": "Movie",
+       "title": "Finch",
+       "id": "umc.cmc.47dkj9f2ho3h8dwxixflz65q5",
+       "releaseDate": 1636070400000
+      },
+      {
+       "type": "Movie",
+       "title": "Tenzing",
+       "id": "umc.cmc.6lic0hhuxkrbem0n29vzjopii",
+       "releaseDate": 1792108800000
+      },
+      {
+       "type": "Movie",
+       "title": "Interstellar",
+       "id": "umc.cmc.1vrwat5k1ucm5k42q97ioqyq3",
+       "releaseDate": 1415318400000
+      },
+      {
+       "type": "Movie",
+       "title": "Napoleon",
+       "id": "umc.cmc.25k80oxl3vo69c8rimk8v81s1",
+       "releaseDate": 1700611200000
+      },
+      {
+       "type": "Movie",
+       "title": "The Gorge",
+       "id": "umc.cmc.26o403koqo2klixc0jtqy6tmc",
+       "releaseDate": 1739491200000
+      },
+      {
+       "type": "Movie",
+       "title": "Mayday",
+       "id": "umc.cmc.shin43vzfoz3h4ggx41z8rf",
+       "releaseDate": 1788480000000
+      },
+      {
+       "type": "Movie",
+       "title": "Fountain of Youth",
+       "id": "umc.cmc.z5xrwbjg3gergiowhrzg61tq",
+       "releaseDate": 1747958400000
+      },
+      {
+       "type": "Movie",
+       "title": "F1 The Movie",
+       "id": "umc.cmc.3t6dvnnr87zwd4wmvpdx5came",
+       "releaseDate": 1750982400000
+      },
+      {
+       "type": "Movie",
+       "title": "The Last Samurai",
+       "id": "umc.cmc.4vzvtd5vh1p5isy91y7zsj0y9",
+       "releaseDate": 1070064000000
+      },
+      {
+       "type": "Movie",
+       "title": "Argylle",
+       "id": "umc.cmc.3qy6j44hfqtekx6fx3yzh9w8i",
+       "releaseDate": 1706832000000
+      },
+      {
+       "type": "Movie",
+       "title": "Finch",
+       "id": "umc.cmc.47dkj9f2ho3h8dwxixflz65q5",
+       "releaseDate": 1636070400000
+      },
+      {
+       "type": "Movie",
+       "title": "Tenzing",
+       "id": "umc.cmc.6lic0hhuxkrbem0n29vzjopii",
+       "releaseDate": 1792108800000
+      },
+      {
+       "type": "Show",
+       "title": "See",
+       "id": "umc.cmc.3s4mgg2y7h95fks9gnc4pw13m",
+       "releaseDate": 1572566400000
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

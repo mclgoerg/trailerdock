@@ -1,0 +1,24 @@
+{
+ "id": 317388,
+ "title": "Oppenheimer",
+ "year": 2023,
+ "stills": {
+  "small": "https://assets.mubicdn.net/images/film/317388/image-w256.jpg?1745501654",
+  "medium": "https://assets.mubicdn.net/images/film/317388/image-w448.jpg?1745501654",
+  "standard": "https://assets.mubicdn.net/images/film/317388/image-w856.jpg?1745501654",
+  "retina": "https://assets.mubicdn.net/images/film/317388/image-w1280.jpg?1745501654",
+  "small_overlaid": "https://assets.mubicdn.net/images/film/317388/image-w512_overlaid.jpg?1745501654",
+  "large_overlaid": "https://assets.mubicdn.net/images/film/317388/image-w1504_overlaid.jpg?1745501654"
+ },
+ "trailer_url": "https://trailers.mubicdn.net/317388/optimised/720p-t-oppenheimer-2022_de_de_1504.853_1280_720_1671413149.mp4",
+ "optimised_trailers": [
+  {
+   "url": "https://trailers.mubicdn.net/317388/optimised/240p-t-oppenheimer-2022_de_de_1504.853_1280_720_1671413149.mp4",
+   "profile": "240p"
+  },
+  {
+   "url": "https://trailers.mubicdn.net/317388/optimised/720p-t-oppenheimer-2022_de_de_1504.853_1280_720_1671413149.mp4",
+   "profile": "720p"
+  }
+ ]
+}

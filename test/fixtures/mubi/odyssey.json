@@ -1,0 +1,28 @@
+{
+ "id": 432035,
+ "title": "Die Odyssee",
+ "year": 2026,
+ "stills": {
+  "small": "https://assets.mubicdn.net/images/film/432035/image-w256.jpg?1782817233",
+  "medium": "https://assets.mubicdn.net/images/film/432035/image-w448.jpg?1782817233",
+  "standard": "https://assets.mubicdn.net/images/film/432035/image-w856.jpg?1782817233",
+  "retina": "https://assets.mubicdn.net/images/film/432035/image-w1280.jpg?1782817233",
+  "small_overlaid": "https://assets.mubicdn.net/images/film/432035/image-w512_overlaid.jpg?1782817233",
+  "large_overlaid": "https://assets.mubicdn.net/images/film/432035/image-w1504_overlaid.jpg?1782817233"
+ },
+ "trailer_url": "https://trailers.mubicdn.net/432035/optimised/1080p-t-the-odyssey-2025_de_de_807.5659999999999_1920_1080_1778048168.mp4",
+ "optimised_trailers": [
+  {
+   "url": "https://trailers.mubicdn.net/432035/optimised/240p-t-the-odyssey-2025_de_de_807.5659999999999_1920_1080_1778048168.mp4",
+   "profile": "240p"
+  },
+  {
+   "url": "https://trailers.mubicdn.net/432035/optimised/720p-t-the-odyssey-2025_de_de_807.5659999999999_1920_1080_1778048168.mp4",
+   "profile": "720p"
+  },
+  {
+   "url": "https://trailers.mubicdn.net/432035/optimised/1080p-t-the-odyssey-2025_de_de_807.5659999999999_1920_1080_1778048168.mp4",
+   "profile": "1080p"
+  }
+ ]
+}

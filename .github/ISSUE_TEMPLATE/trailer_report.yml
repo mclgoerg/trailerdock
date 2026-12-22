@@ -1,0 +1,52 @@
+name: Missing or wrong trailer
+description: A title has no trailer, the wrong one, or one in the wrong language.
+labels: [trailer]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Open the title's request in the UI (History) and use Copy on its decision log. Remove secrets and whole manifest, playback and signed provider URLs before pasting; a sanitized or partial log is fine, and without a UI (headless) say so instead.
+  - type: input
+    id: imdb
+    attributes:
+      label: IMDb id
+      placeholder: tt0000000
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options: [Movie, Series]
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Profile language
+      description: The profile's language tag and quality.
+      placeholder: 'fr-FR, 1080'
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: '0.1.0, latest or edge'
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected source
+      description: Where does a trailer in the right language exist (link to the provider page)? What do you get instead?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Request log
+      description: The text log of the request from the UI.
+      render: text
+    validations:
+      required: false

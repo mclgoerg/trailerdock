@@ -1,0 +1,948 @@
+{
+ "MediaContainer": {
+  "librarySectionID": "home",
+  "librarySectionTitle": "Metadata",
+  "offset": 0,
+  "totalSize": 6,
+  "identifier": "tv.plex.provider.metadata",
+  "size": 6,
+  "Metadata": [
+   {
+    "guid": "plex://clip/63b86c5ed992f6547ed4a3f7",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-670693",
+    "ratingKey": "iva-670693",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1673027903,
+    "duration": 111000,
+    "extraType": 1,
+    "originallyAvailableAt": "2023-01-06",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/670693/fa4787d266730355a5dc69753acbb716.jpg",
+    "title": "Oppenheimer (German Trailer 1)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 876,
+      "width": 1920,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=670693&videokbrate=5000&h=7f6fc75dee5a8661ccac375e6251145f",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63b86c5ed992f6547ed4a3f7/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 876,
+          "streamType": 1,
+          "width": 1920,
+          "id": "63b86c5ed992f6547ed4a3f7-6afe0c16d74e217d1ea8da53",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "63b86c5ed992f6547ed4a3f7-6afe0c16d74e217d1ea8da54",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 584,
+      "width": 1280,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=670693&videokbrate=5000&h=7f6fc75dee5a8661ccac375e6251145f",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63b86c5ed992f6547ed4a3f7/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 584,
+          "streamType": 1,
+          "width": 1280,
+          "id": "63b86c5ed992f6547ed4a3f7-6afe0c16d74e217d1ea8da55",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "63b86c5ed992f6547ed4a3f7-6afe0c16d74e217d1ea8da56",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 219,
+      "width": 480,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=670693&videokbrate=5000&h=7f6fc75dee5a8661ccac375e6251145f",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63b86c5ed992f6547ed4a3f7/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 219,
+          "streamType": 1,
+          "width": 480,
+          "id": "63b86c5ed992f6547ed4a3f7-6afe0c16d74e217d1ea8da57",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "63b86c5ed992f6547ed4a3f7-6afe0c16d74e217d1ea8da58",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Oppenheimer (German Trailer 1)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/670693/fa4787d266730355a5dc69753acbb716.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64593a8932b673c03805e3c4",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-458225",
+    "ratingKey": "iva-458225",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1683555830,
+    "duration": 188000,
+    "extraType": 1,
+    "originallyAvailableAt": "2023-05-08",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/458225/e58e0ce6f47db536135c62098207bd6f.jpg",
+    "title": "Oppenheimer (German Trailer 2)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 876,
+      "width": 1920,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=458225&videokbrate=5000&h=54aa19cf44f94630aeb0f74b99561a62",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c4/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 876,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64593a8932b673c03805e3c4-6afe0c16d74e217d1ea8d9b8",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c4-6afe0c16d74e217d1ea8d9b9",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 584,
+      "width": 1280,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=458225&videokbrate=5000&h=54aa19cf44f94630aeb0f74b99561a62",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c4/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 584,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64593a8932b673c03805e3c4-6afe0c16d74e217d1ea8d9ba",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c4-6afe0c16d74e217d1ea8d9bb",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 219,
+      "width": 480,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=458225&videokbrate=5000&h=54aa19cf44f94630aeb0f74b99561a62",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c4/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 219,
+          "streamType": 1,
+          "width": 480,
+          "id": "64593a8932b673c03805e3c4-6afe0c16d74e217d1ea8d9bc",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c4-6afe0c16d74e217d1ea8d9bd",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Oppenheimer (German Trailer 2)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/458225/e58e0ce6f47db536135c62098207bd6f.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64b20e4b064449397d1f968d",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-518665",
+    "ratingKey": "iva-518665",
+    "subtype": "behindTheScenes",
+    "type": "clip",
+    "addedAt": 1689359259,
+    "duration": 211000,
+    "extraType": 5,
+    "originallyAvailableAt": "2023-07-14",
+    "parentTitle": "Behind the Scenes",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/518665/2f03f2e95ae1fca41202c73dd72a0897.jpg",
+    "title": "The Cast (German Featurette)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 1080,
+      "width": 1920,
+      "duration": 211000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=518665&videokbrate=5000&h=d4cd6b5aa913c34b09bce331d93a48c2",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 211000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64b20e4b064449397d1f968d/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 1080,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64b20e4b064449397d1f968d-6afe0c16d74e217d1ea8d9dc",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64b20e4b064449397d1f968d-6afe0c16d74e217d1ea8d9dd",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 720,
+      "width": 1280,
+      "duration": 211000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=518665&videokbrate=5000&h=d4cd6b5aa913c34b09bce331d93a48c2",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 211000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64b20e4b064449397d1f968d/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 720,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64b20e4b064449397d1f968d-6afe0c16d74e217d1ea8d9de",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64b20e4b064449397d1f968d-6afe0c16d74e217d1ea8d9df",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 270,
+      "width": 480,
+      "duration": 211000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=518665&videokbrate=5000&h=d4cd6b5aa913c34b09bce331d93a48c2",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 211000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64b20e4b064449397d1f968d/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 270,
+          "streamType": 1,
+          "width": 480,
+          "id": "64b20e4b064449397d1f968d-6afe0c16d74e217d1ea8d9e0",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64b20e4b064449397d1f968d-6afe0c16d74e217d1ea8d9e1",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "The Cast (German Featurette)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/518665/2f03f2e95ae1fca41202c73dd72a0897.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64ba1f8846d10681bd8f26c7",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-707494",
+    "ratingKey": "iva-707494",
+    "subtype": "behindTheScenes",
+    "type": "clip",
+    "addedAt": 1689894741,
+    "duration": 140000,
+    "extraType": 5,
+    "originallyAvailableAt": "2023-07-20",
+    "parentTitle": "Behind the Scenes",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/707494/4f3600f72d6a12c7f44c216f03c3a5c7.jpg",
+    "title": "Trinity Test (German Featurette)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 1080,
+      "width": 1920,
+      "duration": 140000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=707494&videokbrate=5000&h=8c8befb6c707d862997f0cfa5a7ec8ed",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 140000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64ba1f8846d10681bd8f26c7/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 1080,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64ba1f8846d10681bd8f26c7-6afe0c16d74e217d1ea8da73",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64ba1f8846d10681bd8f26c7-6afe0c16d74e217d1ea8da74",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 720,
+      "width": 1280,
+      "duration": 140000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=707494&videokbrate=5000&h=8c8befb6c707d862997f0cfa5a7ec8ed",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 140000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64ba1f8846d10681bd8f26c7/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 720,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64ba1f8846d10681bd8f26c7-6afe0c16d74e217d1ea8da75",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64ba1f8846d10681bd8f26c7-6afe0c16d74e217d1ea8da76",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 270,
+      "width": 480,
+      "duration": 140000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=707494&videokbrate=5000&h=8c8befb6c707d862997f0cfa5a7ec8ed",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 140000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64ba1f8846d10681bd8f26c7/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 270,
+          "streamType": 1,
+          "width": 480,
+          "id": "64ba1f8846d10681bd8f26c7-6afe0c16d74e217d1ea8da77",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64ba1f8846d10681bd8f26c7-6afe0c16d74e217d1ea8da78",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Trinity Test (German Featurette)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/707494/4f3600f72d6a12c7f44c216f03c3a5c7.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64a40a737fce9932e6d9d53e",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-640952",
+    "ratingKey": "iva-640952",
+    "subtype": "behindTheScenes",
+    "type": "clip",
+    "addedAt": 1688408146,
+    "duration": 175000,
+    "extraType": 5,
+    "originallyAvailableAt": "2023-07-03",
+    "parentTitle": "Behind the Scenes",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/640952/a8b505b1d37690a65fadfdea7597a33a.jpg",
+    "title": "Shooting For Imax (German Featurette)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 1080,
+      "width": 1920,
+      "duration": 175000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=640952&videokbrate=5000&h=8cac4a81f21d52e337178c2629ab1f03",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 175000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64a40a737fce9932e6d9d53e/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 1080,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64a40a737fce9932e6d9d53e-6afe0c16d74e217d1ea8da4a",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64a40a737fce9932e6d9d53e-6afe0c16d74e217d1ea8da4b",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 720,
+      "width": 1280,
+      "duration": 175000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=640952&videokbrate=5000&h=8cac4a81f21d52e337178c2629ab1f03",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 175000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64a40a737fce9932e6d9d53e/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 720,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64a40a737fce9932e6d9d53e-6afe0c16d74e217d1ea8da4c",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64a40a737fce9932e6d9d53e-6afe0c16d74e217d1ea8da4d",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 270,
+      "width": 480,
+      "duration": 175000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=640952&videokbrate=5000&h=8cac4a81f21d52e337178c2629ab1f03",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 175000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64a40a737fce9932e6d9d53e/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 270,
+          "streamType": 1,
+          "width": 480,
+          "id": "64a40a737fce9932e6d9d53e-6afe0c16d74e217d1ea8da4e",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64a40a737fce9932e6d9d53e-6afe0c16d74e217d1ea8da4f",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Shooting For Imax (German Featurette)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/640952/a8b505b1d37690a65fadfdea7597a33a.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64ac8885b2185202d5cc6511",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-367301",
+    "ratingKey": "iva-367301",
+    "subtype": "behindTheScenes",
+    "type": "clip",
+    "addedAt": 1689019045,
+    "duration": 369000,
+    "extraType": 5,
+    "originallyAvailableAt": "2023-07-10",
+    "parentTitle": "Behind the Scenes",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/367301/97d882277e1274ef6a87af11708fb190.jpg",
+    "title": "Pushing The Button (German Featurette)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 1080,
+      "width": 1920,
+      "duration": 369000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=367301&videokbrate=5000&h=1a48b812e996ac04ec16da7a223f0691",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 369000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64ac8885b2185202d5cc6511/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 1080,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64ac8885b2185202d5cc6511-6afe0c16d74e217d1ea8d96a",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64ac8885b2185202d5cc6511-6afe0c16d74e217d1ea8d96b",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 720,
+      "width": 1280,
+      "duration": 369000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=367301&videokbrate=5000&h=1a48b812e996ac04ec16da7a223f0691",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 369000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64ac8885b2185202d5cc6511/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 720,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64ac8885b2185202d5cc6511-6afe0c16d74e217d1ea8d96c",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64ac8885b2185202d5cc6511-6afe0c16d74e217d1ea8d96d",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 270,
+      "width": 480,
+      "duration": 369000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=367301&videokbrate=5000&h=1a48b812e996ac04ec16da7a223f0691",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 369000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64ac8885b2185202d5cc6511/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 270,
+          "streamType": 1,
+          "width": 480,
+          "id": "64ac8885b2185202d5cc6511-6afe0c16d74e217d1ea8d96e",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "64ac8885b2185202d5cc6511-6afe0c16d74e217d1ea8d96f",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Pushing The Button (German Featurette)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/367301/97d882277e1274ef6a87af11708fb190.jpg"
+     }
+    ]
+   }
+  ]
+ }
+}

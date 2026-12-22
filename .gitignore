@@ -1,0 +1,16 @@
+node_modules
+dist
+web/dist
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+data
+coverage
+*.log
+.DS_Store
+.vscode
+.idea
+
+.vitest

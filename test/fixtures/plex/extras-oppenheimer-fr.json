@@ -1,0 +1,480 @@
+{
+ "MediaContainer": {
+  "librarySectionID": "home",
+  "librarySectionTitle": "Metadata",
+  "offset": 0,
+  "totalSize": 3,
+  "identifier": "tv.plex.provider.metadata",
+  "size": 3,
+  "Metadata": [
+   {
+    "guid": "plex://clip/63a382bb45f00adac13e0eb1",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-540625",
+    "ratingKey": "iva-540625",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1671642905,
+    "duration": 123000,
+    "extraType": 1,
+    "originallyAvailableAt": "2022-12-21",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/540625/2f0aa665b115e4934360952bd73a6e10.jpg",
+    "title": "Oppenheimer (French Trailer 1)",
+    "userState": false,
+    "year": 2022,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 876,
+      "width": 1920,
+      "duration": 123000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=540625&videokbrate=5000&h=03e24481fdf0471ea8170f66e63c3538",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 123000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a382bb45f00adac13e0eb1/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 876,
+          "streamType": 1,
+          "width": 1920,
+          "id": "63a382bb45f00adac13e0eb1-6afe0c16d74e217d1ea8da01",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "63a382bb45f00adac13e0eb1-6afe0c16d74e217d1ea8da02",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 584,
+      "width": 1280,
+      "duration": 123000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=540625&videokbrate=5000&h=03e24481fdf0471ea8170f66e63c3538",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 123000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a382bb45f00adac13e0eb1/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 584,
+          "streamType": 1,
+          "width": 1280,
+          "id": "63a382bb45f00adac13e0eb1-6afe0c16d74e217d1ea8da03",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "63a382bb45f00adac13e0eb1-6afe0c16d74e217d1ea8da04",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 219,
+      "width": 480,
+      "duration": 123000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=540625&videokbrate=5000&h=03e24481fdf0471ea8170f66e63c3538",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 123000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a382bb45f00adac13e0eb1/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 219,
+          "streamType": 1,
+          "width": 480,
+          "id": "63a382bb45f00adac13e0eb1-6afe0c16d74e217d1ea8da05",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "63a382bb45f00adac13e0eb1-6afe0c16d74e217d1ea8da06",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Oppenheimer (French Trailer 1)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/540625/2f0aa665b115e4934360952bd73a6e10.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64593a8932b673c03805e3c1",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-243184",
+    "ratingKey": "iva-243184",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1683555421,
+    "duration": 188000,
+    "extraType": 1,
+    "originallyAvailableAt": "2023-05-08",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/243184/fc786941af3a68a3ee507edd25f4c8a9.jpg",
+    "title": "Oppenheimer (French Trailer 2)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 876,
+      "width": 1920,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=243184&videokbrate=5000&h=4ed256d735bf0f0a34024cfc194d3015",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c1/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 876,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64593a8932b673c03805e3c1-6afe0c16d74e217d1ea8d912",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c1-6afe0c16d74e217d1ea8d913",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 584,
+      "width": 1280,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=243184&videokbrate=5000&h=4ed256d735bf0f0a34024cfc194d3015",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c1/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 584,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64593a8932b673c03805e3c1-6afe0c16d74e217d1ea8d914",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c1-6afe0c16d74e217d1ea8d915",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 219,
+      "width": 480,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=243184&videokbrate=5000&h=4ed256d735bf0f0a34024cfc194d3015",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c1/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 219,
+          "streamType": 1,
+          "width": 480,
+          "id": "64593a8932b673c03805e3c1-6afe0c16d74e217d1ea8d916",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c1-6afe0c16d74e217d1ea8d917",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Oppenheimer (French Trailer 2)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/243184/fc786941af3a68a3ee507edd25f4c8a9.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64c02df4b8825cac0ff4a0c5",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-163261",
+    "ratingKey": "iva-163261",
+    "subtype": "behindTheScenes",
+    "type": "clip",
+    "addedAt": 1690308259,
+    "duration": 103000,
+    "extraType": 5,
+    "originallyAvailableAt": "2023-07-25",
+    "parentTitle": "Behind the Scenes",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/163261/5dbff722395d4ab010fa3abe3137e0b8.jpg",
+    "title": "Projection Grand Rex 70mm (French Featurette)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 1080,
+      "width": 1920,
+      "duration": 103000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=163261&videokbrate=5000&h=075e6fbbbe57b5eecfafb66c78a6d6c6",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 103000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64c02df4b8825cac0ff4a0c5/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 1080,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64c02df4b8825cac0ff4a0c5-6afe0c16d74e217d1ea8d8b7",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "64c02df4b8825cac0ff4a0c5-6afe0c16d74e217d1ea8d8b8",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 720,
+      "width": 1280,
+      "duration": 103000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=163261&videokbrate=5000&h=075e6fbbbe57b5eecfafb66c78a6d6c6",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 103000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64c02df4b8825cac0ff4a0c5/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 720,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64c02df4b8825cac0ff4a0c5-6afe0c16d74e217d1ea8d8b9",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "64c02df4b8825cac0ff4a0c5-6afe0c16d74e217d1ea8d8ba",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 270,
+      "width": 480,
+      "duration": 103000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=163261&videokbrate=5000&h=075e6fbbbe57b5eecfafb66c78a6d6c6",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 103000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64c02df4b8825cac0ff4a0c5/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 270,
+          "streamType": 1,
+          "width": 480,
+          "id": "64c02df4b8825cac0ff4a0c5-6afe0c16d74e217d1ea8d8bb",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "French",
+          "streamType": 2,
+          "id": "64c02df4b8825cac0ff4a0c5-6afe0c16d74e217d1ea8d8bc",
+          "languageCode": "fr",
+          "displayTitle": "French (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Projection Grand Rex 70mm (French Featurette)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/163261/5dbff722395d4ab010fa3abe3137e0b8.jpg"
+     }
+    ]
+   }
+  ]
+ }
+}

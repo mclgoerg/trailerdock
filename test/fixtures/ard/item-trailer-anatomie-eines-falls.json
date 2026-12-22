@@ -1,0 +1,273 @@
+{
+ "id": "player_ondemand-page-ard",
+ "title": "Trailer: Anatomie eines Falls",
+ "coreAssetType": "EXTRA_TRAILER",
+ "widgets": [
+  {
+   "mediaCollection": {
+    "embedded": {
+     "id": "urn:ard:publication:6bf13d7f79c9eeb8",
+     "meta": {
+      "images": [
+       {
+        "kind": "preview",
+        "url": "https://api.ardmediathek.de/image-service/images/urn:ard:image:64fdfc332c33b907?w=960&ch=51bccad05b30df72",
+        "imageSourceName": "ARD",
+        "title": "Vincent Renzi spricht mit Sandra Voyter.",
+        "alt": "Vincent Renzi (Swann Arlaud) spricht mit Sandra Voyter (Andra Hüller).",
+        "aspectRatio": "16x9"
+       }
+      ],
+      "durationSeconds": 33,
+      "title": "Trailer: Anatomie eines Falls",
+      "seriesTitle": "Anatomie eines Falls",
+      "broadcastedOnDateTime": "2026-05-23T03:30:17.552Z",
+      "clipSourceName": "ARD",
+      "publicationService": {
+       "name": "ARD",
+       "partner": "ard"
+      },
+      "availableToDateTime": "2027-01-11T22:59:00Z"
+     },
+     "streams": [
+      {
+       "media": [
+        {
+         "url": "https://universal-vod.daserste.de/i/int/2026/11/10/10945/,10945_31805_sendeton_480x270-50p-700kbit.mp4,10945_31805_sendeton_640x360-50p-1200kbit.mp4,10945_31805_sendeton_960x540-50p-1600kbit.mp4,10945_31805_sendeton_1280x720-50p-3200kbit.mp4,10945_31805_sendeton_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+         "mimeType": "application/vnd.apple.mpegurl",
+         "audios": [
+          {
+           "kind": "standard",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 1920,
+         "maxVResolutionPx": 1080,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "Auto",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://ctv-videos.daserste.de/int/2026/11/10/10945/10945_31805_sendeton_1280x720-50p-3200kbit.mp4",
+         "mimeType": "video/mp4",
+         "audios": [
+          {
+           "kind": "standard",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 1280,
+         "maxVResolutionPx": 720,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "HD 720p",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://ctv-videos.daserste.de/int/2026/11/10/10945/10945_31805_sendeton_640x360-50p-1200kbit.mp4",
+         "mimeType": "video/mp4",
+         "audios": [
+          {
+           "kind": "standard",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 640,
+         "maxVResolutionPx": 360,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "SD 360p",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://ctv-videos.daserste.de/int/2026/11/10/10945/10945_31805_sendeton_1920x1080-50p-5000kbit.mp4",
+         "mimeType": "video/mp4",
+         "audios": [
+          {
+           "kind": "standard",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 1920,
+         "maxVResolutionPx": 1080,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "HD 1080p",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://ctv-videos.daserste.de/int/2026/11/10/10945/10945_31805_sendeton_960x540-50p-1600kbit.mp4",
+         "mimeType": "video/mp4",
+         "audios": [
+          {
+           "kind": "standard",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 960,
+         "maxVResolutionPx": 540,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "SD 540p",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://universal-vod.daserste.de/i/int/2026/11/10/10945/,10945_31805_klaresprache_480x270-50p-700kbit.mp4,10945_31805_klaresprache_640x360-50p-1200kbit.mp4,10945_31805_klaresprache_960x540-50p-1600kbit.mp4,10945_31805_klaresprache_1280x720-50p-3200kbit.mp4,10945_31805_klaresprache_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+         "mimeType": "application/vnd.apple.mpegurl",
+         "audios": [
+          {
+           "kind": "speech-optimized",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 1920,
+         "maxVResolutionPx": 1080,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "Auto",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://ctv-videos.daserste.de/int/2026/11/10/10945/10945_31805_klaresprache_1280x720-50p-3200kbit.mp4",
+         "mimeType": "video/mp4",
+         "audios": [
+          {
+           "kind": "speech-optimized",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 1280,
+         "maxVResolutionPx": 720,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "HD 720p",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://ctv-videos.daserste.de/int/2026/11/10/10945/10945_31805_klaresprache_640x360-50p-1200kbit.mp4",
+         "mimeType": "video/mp4",
+         "audios": [
+          {
+           "kind": "speech-optimized",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 640,
+         "maxVResolutionPx": 360,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "SD 360p",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://ctv-videos.daserste.de/int/2026/11/10/10945/10945_31805_klaresprache_1920x1080-50p-5000kbit.mp4",
+         "mimeType": "video/mp4",
+         "audios": [
+          {
+           "kind": "speech-optimized",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 1920,
+         "maxVResolutionPx": 1080,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "HD 1080p",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        },
+        {
+         "url": "https://ctv-videos.daserste.de/int/2026/11/10/10945/10945_31805_klaresprache_960x540-50p-1600kbit.mp4",
+         "mimeType": "video/mp4",
+         "audios": [
+          {
+           "kind": "speech-optimized",
+           "languageCode": "deu"
+          }
+         ],
+         "isAdaptiveQualitySelectable": false,
+         "maxHResolutionPx": 960,
+         "maxVResolutionPx": 540,
+         "isHighDynamicRange": false,
+         "videoCodec": "H.264",
+         "aspectRatio": "16:9",
+         "forcedLabel": "SD 540p",
+         "isProtocolRelative": false,
+         "isHbbtv": false,
+         "hasEmbeddedSubtitles": false,
+         "subtitles": []
+        }
+       ],
+       "kind": "main",
+       "kindName": "Normal",
+       "videoLanguageCode": ""
+      }
+     ],
+     "isGeoBlocked": false,
+     "subtitles": []
+    },
+    "href": "https://api.ardmediathek.de/page-gateway/mediacollectionv6/Y3JpZDovL2FyZC5kZS92aWRlby0xMDk0NQ?isTv=false"
+   },
+   "blockedByLoginOnly": false,
+   "embeddable": false,
+   "personalized": false,
+   "isChildContent": false,
+   "binaryFeatures": [],
+   "loginOnlyUntil": null,
+   "loginOnlyAfter": null,
+   "availableTo": "2027-01-11T22:59:00Z",
+   "blockedByFsk": false,
+   "broadcastedOn": "2026-05-23T03:30:17.552Z",
+   "geoblocked": false,
+   "id": "Y3JpZDovL2FyZC5kZS92aWRlby0xMDk0NQ",
+   "maturityContentRating": "NONE",
+   "title": "Trailer: Anatomie eines Falls",
+   "type": "player_ondemand"
+  }
+ ]
+}

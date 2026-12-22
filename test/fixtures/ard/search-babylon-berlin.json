@@ -1,0 +1,99 @@
+{
+ "teasers": [
+  {
+   "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2JhYnlsb24tYmVybGlu",
+   "coreAssetType": "SEASON_SERIES",
+   "longTitle": "Babylon Berlin",
+   "mediumTitle": "Babylon Berlin",
+   "shortTitle": "Babylon Berlin",
+   "type": "show",
+   "publicationService": {
+    "name": "ARD",
+    "partner": "ard"
+   },
+   "links": {
+    "target": {
+     "href": "https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL2Rhc2Vyc3RlLmRlL2JhYnlsb24tYmVybGlu?embedded=true",
+     "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2JhYnlsb24tYmVybGlu",
+     "partner": "ard",
+     "title": "Babylon Berlin",
+     "type": "application/vnd.ard.page+json"
+    }
+   }
+  },
+  {
+   "id": "Y3JpZDovL2FydGUudHYvY29sbGVjdGlvbnMvUkMtMDI4Mjgx",
+   "coreAssetType": "SEASON_SERIES",
+   "longTitle": "Babylon Prag",
+   "mediumTitle": "Babylon Prag",
+   "shortTitle": "Babylon Prag",
+   "type": "show",
+   "publicationService": {
+    "name": "ARTE",
+    "partner": "arte"
+   },
+   "links": {
+    "target": {
+     "href": "https://api.ardmediathek.de/page-gateway/pages/arte/grouping/Y3JpZDovL2FydGUudHYvY29sbGVjdGlvbnMvUkMtMDI4Mjgx?embedded=true",
+     "id": "Y3JpZDovL2FydGUudHYvY29sbGVjdGlvbnMvUkMtMDI4Mjgx",
+     "partner": "arte",
+     "title": "Babylon Prag",
+     "type": "application/vnd.ard.page+json"
+    }
+   }
+  },
+  {
+   "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2Jlcmxpbi1iZXJsaW4tZGVyLWtpbm9maWxt",
+   "coreAssetType": "SINGLE",
+   "longTitle": "Berlin, Berlin - Der Kinofilm",
+   "mediumTitle": "Berlin, Berlin - Der Kinofilm",
+   "shortTitle": "Berlin, Berlin - Der Kinofilm",
+   "type": "show",
+   "publicationService": {
+    "name": "ARD",
+    "partner": "ard"
+   },
+   "links": {
+    "target": {
+     "href": "https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL2Rhc2Vyc3RlLmRlL2Jlcmxpbi1iZXJsaW4tZGVyLWtpbm9maWxt?embedded=true",
+     "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2Jlcmxpbi1iZXJsaW4tZGVyLWtpbm9maWxt",
+     "partner": "ard",
+     "title": "Berlin, Berlin - Der Kinofilm",
+     "type": "application/vnd.ard.page+json"
+    }
+   }
+  },
+  {
+   "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2Jlcmxpbi1iZXJsaW4tZGVyLWtpbm9maWxtLW5ldS1jb3Jl",
+   "coreAssetType": "SINGLE",
+   "longTitle": "Berlin, Berlin - Der Kinofilm",
+   "mediumTitle": "Berlin, Berlin - Der Kinofilm",
+   "shortTitle": "Berlin, Berlin - Der Kinofilm",
+   "type": "show",
+   "publicationService": {
+    "name": "ARD",
+    "partner": "ard"
+   },
+   "links": {
+    "target": {
+     "href": "https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL2Rhc2Vyc3RlLmRlL2Jlcmxpbi1iZXJsaW4tZGVyLWtpbm9maWxtLW5ldS1jb3Jl?embedded=true",
+     "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2Jlcmxpbi1iZXJsaW4tZGVyLWtpbm9maWxtLW5ldS1jb3Jl",
+     "partner": "ard",
+     "title": "Berlin, Berlin - Der Kinofilm",
+     "type": "application/vnd.ard.page+json"
+    }
+   }
+  }
+ ],
+ "pagination": {
+  "pageNumber": 0,
+  "pageSize": 24,
+  "totalElements": 4
+ },
+ "isChildContent": false,
+ "id": "U2VhcmNoQ29tcGlsYXRpb25XaWRnZXQ6IEFSREJhYnlsb24gQmVybGlu",
+ "size": "m",
+ "title": "SearchCompilationWidget:Babylon Berlin",
+ "titleVisible": false,
+ "type": "gridlist"
+}

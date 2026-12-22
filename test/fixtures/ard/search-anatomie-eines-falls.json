@@ -1,0 +1,57 @@
+{
+ "teasers": [
+  {
+   "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2FuYXRvbWllZWluZXNmYWxsczI",
+   "coreAssetType": "SINGLE",
+   "longTitle": "Anatomie eines Falls",
+   "mediumTitle": "Anatomie eines Falls",
+   "shortTitle": "Anatomie eines Falls",
+   "type": "show",
+   "publicationService": {
+    "name": "ARD",
+    "partner": "ard"
+   },
+   "links": {
+    "target": {
+     "href": "https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL2Rhc2Vyc3RlLmRlL2FuYXRvbWllZWluZXNmYWxsczI?embedded=true",
+     "id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL2FuYXRvbWllZWluZXNmYWxsczI",
+     "partner": "ard",
+     "title": "Anatomie eines Falls",
+     "type": "application/vnd.ard.page+json"
+    }
+   }
+  },
+  {
+   "id": "Y3JpZDovL25kci5kZS80ODc4IDZhNGUwMjdjLTllNTctNGNkYi05OThkLThlODc5NGY0OWQzNg",
+   "coreAssetType": "SINGLE",
+   "longTitle": "Das Damascus Dossier – Anatomie eines Verbrechens",
+   "mediumTitle": "Das Damascus Dossier – Anatomie eines Verbrechens",
+   "shortTitle": "Das Damascus Dossier – Anatomie eines Verbrechens",
+   "type": "show",
+   "publicationService": {
+    "name": "NDR",
+    "partner": "ndr"
+   },
+   "links": {
+    "target": {
+     "href": "https://api.ardmediathek.de/page-gateway/pages/ndr/grouping/Y3JpZDovL25kci5kZS80ODc4IDZhNGUwMjdjLTllNTctNGNkYi05OThkLThlODc5NGY0OWQzNg?embedded=true",
+     "id": "Y3JpZDovL25kci5kZS80ODc4IDZhNGUwMjdjLTllNTctNGNkYi05OThkLThlODc5NGY0OWQzNg",
+     "partner": "ndr",
+     "title": "Das Damascus Dossier – Anatomie eines Verbrechens",
+     "type": "application/vnd.ard.page+json"
+    }
+   }
+  }
+ ],
+ "pagination": {
+  "pageNumber": 0,
+  "pageSize": 24,
+  "totalElements": 2
+ },
+ "isChildContent": false,
+ "id": "U2VhcmNoQ29tcGlsYXRpb25XaWRnZXQ6IEFSREFuYXRvbWllIGVpbmVzIEZhbGxz",
+ "size": "m",
+ "title": "SearchCompilationWidget:Anatomie eines Falls",
+ "titleVisible": false,
+ "type": "gridlist"
+}

@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only by default; each job elevates only what it needs.
+permissions:
+  contents: read
+
+# A newer push to a ref cancels the in-progress run of the older commit.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # PRs only: flags newly introduced dependencies with a known vulnerability before merge.
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+
+  # Lint (ESLint, Prettier, type checks of server and web), tests and the production build.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  # The image must build on every PR; it is only pushed by image.yml. The built image is checked for the licence texts it must carry.
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: trailerdock:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Image carries the licence texts
+        run: |
+          docker run --rm --entrypoint sh trailerdock:ci -c '
+            set -e
+            test -s /app/LICENSE
+            test -s /app/THIRD_PARTY_NOTICES.md
+            grep -q "Meta Platforms" /app/web/dist/licenses.txt
+            grep -q "Brightcove" /app/web/dist/licenses.txt
+            grep -q "Apache License" /app/web/dist/licenses.txt
+          '

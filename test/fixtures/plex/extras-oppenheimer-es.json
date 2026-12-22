@@ -1,0 +1,324 @@
+{
+ "MediaContainer": {
+  "librarySectionID": "home",
+  "librarySectionTitle": "Metadata",
+  "offset": 0,
+  "totalSize": 2,
+  "identifier": "tv.plex.provider.metadata",
+  "size": 2,
+  "Metadata": [
+   {
+    "guid": "plex://clip/63a091a9244cd201463e9fd2",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-229397",
+    "ratingKey": "iva-229397",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1671461389,
+    "duration": 111000,
+    "extraType": 1,
+    "originallyAvailableAt": "2022-12-19",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/229397/c6396a7c36e0ae214b00569d4ae1fd59.jpg",
+    "title": "Oppenheimer (Spanish/Spain Trailer 1)",
+    "userState": false,
+    "year": 2022,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 876,
+      "width": 1920,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=229397&videokbrate=5000&h=76130eb05b174f43e694fbd97280979c",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a091a9244cd201463e9fd2/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 876,
+          "streamType": 1,
+          "width": 1920,
+          "id": "63a091a9244cd201463e9fd2-6afe0c16d74e217d1ea8d8fb",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Spanish",
+          "streamType": 2,
+          "id": "63a091a9244cd201463e9fd2-6afe0c16d74e217d1ea8d8fc",
+          "languageCode": "es",
+          "displayTitle": "Spanish (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 584,
+      "width": 1280,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=229397&videokbrate=5000&h=76130eb05b174f43e694fbd97280979c",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a091a9244cd201463e9fd2/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 584,
+          "streamType": 1,
+          "width": 1280,
+          "id": "63a091a9244cd201463e9fd2-6afe0c16d74e217d1ea8d8fd",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Spanish",
+          "streamType": 2,
+          "id": "63a091a9244cd201463e9fd2-6afe0c16d74e217d1ea8d8fe",
+          "languageCode": "es",
+          "displayTitle": "Spanish (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 219,
+      "width": 480,
+      "duration": 111000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=229397&videokbrate=5000&h=76130eb05b174f43e694fbd97280979c",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 111000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/63a091a9244cd201463e9fd2/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 219,
+          "streamType": 1,
+          "width": 480,
+          "id": "63a091a9244cd201463e9fd2-6afe0c16d74e217d1ea8d8ff",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Spanish",
+          "streamType": 2,
+          "id": "63a091a9244cd201463e9fd2-6afe0c16d74e217d1ea8d900",
+          "languageCode": "es",
+          "displayTitle": "Spanish (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Oppenheimer (Spanish/Spain Trailer 1)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/229397/c6396a7c36e0ae214b00569d4ae1fd59.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/64593a8932b673c03805e3c5",
+    "key": "/library/metadata/613b69464d1516c90af83633/extras/iva-493017",
+    "ratingKey": "iva-493017",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1683555017,
+    "duration": 188000,
+    "extraType": 1,
+    "originallyAvailableAt": "2023-05-08",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/613b69464d1516c90af83633",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/493017/eb145d89d821d3c4c0d2105528417a44.jpg",
+    "title": "Oppenheimer (Spanish/Spain Trailer 2)",
+    "userState": false,
+    "year": 2023,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 876,
+      "width": 1920,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=493017&videokbrate=5000&h=e662e7c0252a928bf337f742dff4b19a",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c5/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 876,
+          "streamType": 1,
+          "width": 1920,
+          "id": "64593a8932b673c03805e3c5-6afe0c16d74e217d1ea8d9ca",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Spanish",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c5-6afe0c16d74e217d1ea8d9cb",
+          "languageCode": "es",
+          "displayTitle": "Spanish (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 584,
+      "width": 1280,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=493017&videokbrate=5000&h=e662e7c0252a928bf337f742dff4b19a",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c5/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 584,
+          "streamType": 1,
+          "width": 1280,
+          "id": "64593a8932b673c03805e3c5-6afe0c16d74e217d1ea8d9cc",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Spanish",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c5-6afe0c16d74e217d1ea8d9cd",
+          "languageCode": "es",
+          "displayTitle": "Spanish (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 219,
+      "width": 480,
+      "duration": 188000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=493017&videokbrate=5000&h=e662e7c0252a928bf337f742dff4b19a",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 188000,
+        "key": "/library/metadata/613b69464d1516c90af83633/extras/64593a8932b673c03805e3c5/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 219,
+          "streamType": 1,
+          "width": 480,
+          "id": "64593a8932b673c03805e3c5-6afe0c16d74e217d1ea8d9ce",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "Spanish",
+          "streamType": 2,
+          "id": "64593a8932b673c03805e3c5-6afe0c16d74e217d1ea8d9cf",
+          "languageCode": "es",
+          "displayTitle": "Spanish (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "Oppenheimer (Spanish/Spain Trailer 2)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/493017/eb145d89d821d3c4c0d2105528417a44.jpg"
+     }
+    ]
+   }
+  ]
+ }
+}

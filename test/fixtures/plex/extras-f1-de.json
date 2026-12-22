@@ -1,0 +1,324 @@
+{
+ "MediaContainer": {
+  "librarySectionID": "home",
+  "librarySectionTitle": "Metadata",
+  "offset": 0,
+  "totalSize": 2,
+  "identifier": "tv.plex.provider.metadata",
+  "size": 2,
+  "Metadata": [
+   {
+    "guid": "plex://clip/68222c4897306fe471f289e6",
+    "key": "/library/metadata/61b0a23cc2629c42c5fe61cd/extras/iva-425675",
+    "ratingKey": "iva-425675",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1747059855,
+    "duration": 144000,
+    "extraType": 1,
+    "originallyAvailableAt": "2025-05-12",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/61b0a23cc2629c42c5fe61cd",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/425675/7241ba332f1aca378475537fb64847af.jpg",
+    "title": "F1 (German Trailer 2)",
+    "userState": false,
+    "year": 2025,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 804,
+      "width": 1920,
+      "duration": 144000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=425675&videokbrate=5000&h=1dcb216f2fc67ceb85d60fca39d79bd2",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 144000,
+        "key": "/library/metadata/61b0a23cc2629c42c5fe61cd/extras/68222c4897306fe471f289e6/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 804,
+          "streamType": 1,
+          "width": 1920,
+          "id": "68222c4897306fe471f289e6-6afcbc3f5d1c50773d624238",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "68222c4897306fe471f289e6-6afcbc3f5d1c50773d624239",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 536,
+      "width": 1280,
+      "duration": 144000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=425675&videokbrate=5000&h=1dcb216f2fc67ceb85d60fca39d79bd2",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 144000,
+        "key": "/library/metadata/61b0a23cc2629c42c5fe61cd/extras/68222c4897306fe471f289e6/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 536,
+          "streamType": 1,
+          "width": 1280,
+          "id": "68222c4897306fe471f289e6-6afcbc3f5d1c50773d62423a",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "68222c4897306fe471f289e6-6afcbc3f5d1c50773d62423b",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 201,
+      "width": 480,
+      "duration": 144000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=425675&videokbrate=5000&h=1dcb216f2fc67ceb85d60fca39d79bd2",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 144000,
+        "key": "/library/metadata/61b0a23cc2629c42c5fe61cd/extras/68222c4897306fe471f289e6/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 201,
+          "streamType": 1,
+          "width": 480,
+          "id": "68222c4897306fe471f289e6-6afcbc3f5d1c50773d62423c",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "68222c4897306fe471f289e6-6afcbc3f5d1c50773d62423d",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "F1 (German Trailer 2)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/425675/7241ba332f1aca378475537fb64847af.jpg"
+     }
+    ]
+   },
+   {
+    "guid": "plex://clip/668f517ba5ba8d7fddc756e9",
+    "key": "/library/metadata/61b0a23cc2629c42c5fe61cd/extras/iva-988553",
+    "ratingKey": "iva-988553",
+    "subtype": "trailer",
+    "type": "clip",
+    "addedAt": 1720631476,
+    "duration": 98000,
+    "extraType": 1,
+    "originallyAvailableAt": "2024-07-10",
+    "parentTitle": "Trailer",
+    "primaryGuid": "plex://movie/61b0a23cc2629c42c5fe61cd",
+    "skipDetails": true,
+    "thumb": "https://metadata-static.plex.tv/extras/iva/988553/d73e9701a2cf288c36f90714a97ac998.jpg",
+    "title": "F1 (German Teaser Trailer)",
+    "userState": false,
+    "year": 2024,
+    "Media": [
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 5000,
+      "height": 1080,
+      "width": 1920,
+      "duration": 98000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=988553&videokbrate=5000&h=1c84c8cf80e352185a91ce846d11cdb4",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "1080",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 98000,
+        "key": "/library/metadata/61b0a23cc2629c42c5fe61cd/extras/668f517ba5ba8d7fddc756e9/parts/mp4-5000",
+        "Stream": [
+         {
+          "bitrate": 5000,
+          "codec": "h264",
+          "height": 1080,
+          "streamType": 1,
+          "width": 1920,
+          "id": "668f517ba5ba8d7fddc756e9-6afcbc3f5d1c50773d624351",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "668f517ba5ba8d7fddc756e9-6afcbc3f5d1c50773d624352",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 2500,
+      "height": 720,
+      "width": 1280,
+      "duration": 98000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=988553&videokbrate=5000&h=1c84c8cf80e352185a91ce846d11cdb4",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "720",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 98000,
+        "key": "/library/metadata/61b0a23cc2629c42c5fe61cd/extras/668f517ba5ba8d7fddc756e9/parts/mp4-2500",
+        "Stream": [
+         {
+          "bitrate": 2500,
+          "codec": "h264",
+          "height": 720,
+          "streamType": 1,
+          "width": 1280,
+          "id": "668f517ba5ba8d7fddc756e9-6afcbc3f5d1c50773d624353",
+          "displayTitle": "HD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "668f517ba5ba8d7fddc756e9-6afcbc3f5d1c50773d624354",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "extension": "mp4",
+      "audioCodec": "aac",
+      "container": "mp4",
+      "protocol": "mp4",
+      "bitrate": 750,
+      "height": 270,
+      "width": 480,
+      "duration": 98000,
+      "url": "https://video.internetvideoarchive.net/video.mp4?customerid=112548&cmd=6&e=253370764800&fmt=4&publishedid=988553&videokbrate=5000&h=1c84c8cf80e352185a91ce846d11cdb4",
+      "videoCodec": "h264",
+      "optimizedForStreaming": true,
+      "videoResolution": "sd",
+      "Part": [
+       {
+        "container": "mp4",
+        "duration": 98000,
+        "key": "/library/metadata/61b0a23cc2629c42c5fe61cd/extras/668f517ba5ba8d7fddc756e9/parts/mp4-750",
+        "Stream": [
+         {
+          "bitrate": 750,
+          "codec": "h264",
+          "height": 270,
+          "streamType": 1,
+          "width": 480,
+          "id": "668f517ba5ba8d7fddc756e9-6afcbc3f5d1c50773d624355",
+          "displayTitle": "SD",
+          "selected": true
+         },
+         {
+          "channels": 2,
+          "codec": "aac",
+          "language": "German",
+          "streamType": 2,
+          "id": "668f517ba5ba8d7fddc756e9-6afcbc3f5d1c50773d624356",
+          "languageCode": "de",
+          "displayTitle": "German (Stereo)",
+          "selected": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Image": [
+     {
+      "alt": "F1 (German Teaser Trailer)",
+      "type": "snapshot",
+      "url": "https://metadata-static.plex.tv/extras/iva/988553/d73e9701a2cf288c36f90714a97ac998.jpg"
+     }
+    ]
+   }
+  ]
+ }
+}

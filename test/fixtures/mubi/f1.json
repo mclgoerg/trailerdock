@@ -1,0 +1,28 @@
+{
+ "id": 391551,
+ "title": "F1",
+ "year": 2025,
+ "stills": {
+  "small": "https://assets.mubicdn.net/images/film/391551/image-w256.jpg?1765645829",
+  "medium": "https://assets.mubicdn.net/images/film/391551/image-w448.jpg?1765645829",
+  "standard": "https://assets.mubicdn.net/images/film/391551/image-w856.jpg?1765645829",
+  "retina": "https://assets.mubicdn.net/images/film/391551/image-w1280.jpg?1765645829",
+  "small_overlaid": "https://assets.mubicdn.net/images/film/391551/image-w512_overlaid.jpg?1765645829",
+  "large_overlaid": "https://assets.mubicdn.net/images/film/391551/image-w1504_overlaid.jpg?1765645829"
+ },
+ "trailer_url": "https://trailers.mubicdn.net/391551/optimised/1080p-t-apex-391551_de_de_3265.531_1920_1080_1741944527.mp4",
+ "optimised_trailers": [
+  {
+   "url": "https://trailers.mubicdn.net/391551/optimised/240p-t-apex-391551_de_de_3265.531_1920_1080_1741944527.mp4",
+   "profile": "240p"
+  },
+  {
+   "url": "https://trailers.mubicdn.net/391551/optimised/720p-t-apex-391551_de_de_3265.531_1920_1080_1741944527.mp4",
+   "profile": "720p"
+  },
+  {
+   "url": "https://trailers.mubicdn.net/391551/optimised/1080p-t-apex-391551_de_de_3265.531_1920_1080_1741944527.mp4",
+   "profile": "1080p"
+  }
+ ]
+}

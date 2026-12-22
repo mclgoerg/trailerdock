@@ -1,0 +1,500 @@
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { CORE_BY_LANGUAGE, CORE_DEFAULT } from '../providers/tier.js';
+import { z, ZodError } from 'zod';
+import { retryBusy } from '../db/index.js';
+import { addonStats, computeStats } from '../history/stats.js';
+import { createUniqueWins } from '../insights.js';
+import { readTimeToIndex } from '../indexer/scheduler.js';
+import { readPerf, readUpstream } from '../metrics.js';
+import { dailyCapOf, UPSTREAM_NAMES } from '../net/upstreams.js';
+import { redactDeep } from '../log/redact.js';
+import { parseImdbId } from '../resolve.js';
+import type { Services } from '../services.js';
+import { languageCoverage } from '../languages.js';
+import { defaultProvidersFor, optInProvidersFor } from '../providers/index.js';
+import { parseTag } from '../selection/language.js';
+import { profileDefaults } from '../settings/managed.js';
+import { settingsSchema } from '../settings/schema.js';
+import { PROFILE_ID, type Profile } from '../settings/store.js';
+
+const REQUEST_ID = /^[0-9a-f]{8}$/;
+
+/** Every body is parsed: wrong types are a 400, never a 500. */
+const profileBody = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    settings: z.unknown().optional(),
+  })
+  .strict();
+const overrideBody = z
+  .object({ appleId: z.string().trim().max(80), kind: z.enum(['movie', 'show']) })
+  .strict();
+const resolveBody = z
+  .object({
+    imdbId: z.string().trim().max(40),
+    type: z.enum(['movie', 'series']).default('movie'),
+    profileId: z.string().regex(PROFILE_ID).optional(),
+  })
+  .strict();
+
+const badId = (reply: FastifyReply) =>
+  reply
+    .code(400)
+    .send({ error: 'validation', issues: [{ path: 'imdbId', message: 'must look like tt1234567' }] });
+
+class UnknownProvider extends Error {}
+
+function validation(reply: FastifyReply, error: ZodError) {
+  return reply.code(400).send({
+    error: 'validation',
+    issues: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+  });
+}
+
+/** Authenticated JSON API of the web UI. Responses never contain secrets; URLs pass through the redaction. */
+export function registerApi(
+  app: FastifyInstance,
+  services: Services,
+  authInfo: { mode: 'oidc' | 'password' | 'proxy' | 'none'; logoutUrl: string },
+): void {
+  const { profiles, history, resolver, overrides, registry, env } = services;
+  const manifestUrl = (id: string) => `${env.PUBLIC_URL.replace(/\/+$/, '')}/p/${id}/manifest.json`;
+  /** `env` or `file` for a profile the environment manages (read-only here), else null. */
+  const managedOf = (id: string) => services.managed.ids.get(id) ?? null;
+  const present = (p: Profile) => ({
+    id: p.id,
+    name: p.name,
+    createdAt: p.createdAt,
+    manifestUrl: manifestUrl(p.id),
+    managed: managedOf(p.id),
+    settings: p.settings,
+  });
+  const managedConflict = (reply: FastifyReply, source: string) =>
+    reply.code(409).send({ error: `managed by ${source}` });
+  const knownProviders = new Set(registry.info.map((p) => p.id));
+  // Discovery providers (YouTube ids only) are diagnostics of the old path: the UI no longer lists them.
+  const discovery = new Set(registry.info.filter((p) => p.kind === 'discovery').map((p) => p.id));
+  const uniqueWins = createUniqueWins({
+    db: services.db,
+    settingsOf: (id) => profiles.get(id)?.settings,
+  });
+
+  /** Share of lookups answered from the local index (known empty answers included) over `hours`; null without data. */
+  function readiness(hours: number): number | null {
+    const { interactive, warmRun } = readPerf(services.db, hours).misses;
+    const requests = interactive.requests + warmRun.requests;
+    return requests ? 1 - (interactive.misses + warmRun.misses) / requests : null;
+  }
+  /** The indexer's work list and the upstream pauses it reports. */
+  const indexerState = () => {
+    const live = services.index?.stats();
+    const queue = live?.queue ?? services.scheduler.stats();
+    const pauses =
+      live?.pauses ??
+      Object.fromEntries(
+        Object.entries(services.upstreams)
+          .map(([name, l]) => [name, Math.round(l.pausedFor() / 1000)] as const)
+          .filter(([, s]) => s > 0),
+      );
+    return { queue, pauses };
+  };
+  function assertProviders(ids: string[]) {
+    const unknown = ids.filter((id) => !knownProviders.has(id));
+    if (unknown.length) throw new UnknownProvider(`unknown provider: ${unknown.join(', ')}`);
+  }
+
+  // Validation problems are 400s with field paths; anything unexpected is a plain 500 without internals.
+  app.setErrorHandler((raw, req, reply) => {
+    const error = raw as Error;
+    if (error instanceof ZodError) return validation(reply, error);
+    if (error instanceof UnknownProvider) {
+      return reply
+        .code(400)
+        .send({ error: 'validation', issues: [{ path: 'enabledProviders', message: error.message }] });
+    }
+    const status = (error as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) return reply.code(status).send({ error: error.message });
+    req.log.error(error);
+    return reply.code(500).send({ error: 'internal error' });
+  });
+
+  /** Latest status and error per provider, from the newest requests. */
+  function providerHealth() {
+    const seen = new Map<string, { status: string; error?: string; at: number; durationMs: number }>();
+    const { items } = history.list({ limit: 100 });
+    for (const request of items) {
+      for (const p of request.providers) {
+        if (!seen.has(p.providerId) && p.status !== 'skipped') {
+          seen.set(p.providerId, {
+            status: p.status,
+            error: p.error,
+            at: request.ts,
+            durationMs: p.durationMs,
+          });
+        }
+      }
+    }
+    return seen;
+  }
+
+  /** Coverage of language tags from the provider registry (`?tags=de-DE,pt-BR`, at most 100), for the pickers and hints. */
+  app.get<{ Querystring: { tags?: string | string[] } }>('/api/language-coverage', async (req, reply) => {
+    const raw = req.query.tags;
+    const tags = (typeof raw === 'string' ? raw : raw === undefined ? '' : '\u0000')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (!tags.length || tags.length > 100 || tags.some((t) => t.length > 35 || !parseTag(t))) {
+      return reply.code(400).send({
+        error: 'validation',
+        issues: [{ path: 'tags', message: 'one to 100 BCP-47 tags, comma separated' }],
+      });
+    }
+    // One answer per asked tag, in the order asked; `asked` is the tag as it was written, so a caller can match them up.
+    const asked = [...new Set(tags)];
+    return { languages: asked.map((t) => ({ asked: t, ...languageCoverage(registry, t)! })) };
+  });
+
+  app.get('/api/session', async (req) => ({
+    user: req.user ? { name: req.user.name, email: req.user.email } : null,
+    authDisabled: env.AUTH_DISABLED,
+    defaultLanguage: settingsSchema.parse(profileDefaults(env)).preferredLanguage,
+    authMode: authInfo.mode,
+    logoutUrl: authInfo.logoutUrl,
+    publicUrl: env.PUBLIC_URL,
+  }));
+
+  /** Counts, latest deliveries and exceptions for the Home page. */
+  app.get<{ Querystring: { range?: string } }>('/api/stats', async (req, reply) => {
+    const range = z.enum(['24h', '7d']).safeParse(req.query.range ?? '24h');
+    if (!range.success) {
+      return reply
+        .code(400)
+        .send({ error: 'validation', issues: [{ path: 'range', message: 'must be 24h or 7d' }] });
+    }
+    const health = providerHealth();
+    const online = registry.info.filter((p) => p.available && !discovery.has(p.id));
+    const status = (id: string) => {
+      const last = health.get(id)?.status;
+      return last === undefined ? 'idle' : last === 'failed' || last === 'timeout' ? 'failing' : 'online';
+    };
+    const { queue, pauses } = indexerState();
+    return redactDeep({
+      ...computeStats(services.db, range.data),
+      profileCount: profiles.list().length,
+      // One status line on Home: how ready the index is, what waits and which upstream pushed back.
+      index: {
+        ready: readiness(range.data === '24h' ? 24 : 24 * 7),
+        queued: queue.queued,
+        pauses: Object.entries(pauses)
+          .filter(([, seconds]) => seconds > 0)
+          .map(([name, seconds]) => ({ name, seconds })),
+      },
+      providers: {
+        online: online.filter((p) => status(p.id) === 'online').length,
+        total: online.length,
+        registered: registry.info.length - discovery.size,
+        list: registry.info
+          .filter((p) => !discovery.has(p.id))
+          .map((p) => ({
+            id: p.id,
+            label: p.label,
+            kind: p.kind,
+            status: p.available ? status(p.id) : 'disabled',
+            reason: p.reason,
+            error: health.get(p.id)?.error,
+          })),
+      },
+    });
+  });
+
+  /** What the index holds: titles, published answers by result, stored provider answers. */
+  function indexCounts() {
+    const n = (sql: string) => Number((services.db.prepare(sql).get() as { n: number }).n);
+    const byResult = Object.fromEntries(
+      (
+        services.db.prepare('SELECT result, COUNT(*) AS n FROM idx_answers GROUP BY result').all() as {
+          result: string;
+          n: number;
+        }[]
+      ).map((r) => [r.result, Number(r.n)]),
+    );
+    return {
+      titles: n('SELECT COUNT(*) AS n FROM idx_titles'),
+      answers: n('SELECT COUNT(*) AS n FROM idx_answers'),
+      withTrailers: n('SELECT COUNT(*) AS n FROM idx_answers WHERE trailers > 0'),
+      // A core provider failed or answered partly (the URLs expire early) ...
+      provisional: n('SELECT COUNT(*) AS n FROM idx_answers WHERE provisional = 1'),
+      // ... versus an optional source that did not answer (the answer is final).
+      optionalSkipped: n('SELECT COUNT(*) AS n FROM idx_answers WHERE optional_skipped > 0'),
+      candidates: n('SELECT COUNT(*) AS n FROM idx_candidates'),
+      byResult,
+      dropped: services.index?.notes.dropped() ?? 0,
+    };
+  }
+
+  /**
+   * Coverage, index and budget, sources (with unique preferred wins), activity (alerts, new trailers) and the advanced
+   * diagnostics (performance, upstream requests, AIOMetadata traffic), from small aggregates.
+   */
+  app.get<{ Querystring: { range?: string } }>('/api/insights', async (req, reply) => {
+    const range = z.enum(['24h', '7d', '30d']).safeParse(req.query.range ?? '7d');
+    if (!range.success)
+      return reply
+        .code(400)
+        .send({ error: 'validation', issues: [{ path: 'range', message: 'must be 24h, 7d or 30d' }] });
+    const days = range.data === '24h' ? 1 : range.data === '7d' ? 7 : 30;
+    const hours = days * 24;
+    const { insights, alerts, idMap } = services;
+    const profileNames = Object.fromEntries(profiles.list().map((p) => [p.id, p.name]));
+    const coverage = insights.coverage(days);
+    services.metrics.flush();
+    const live = services.index?.stats();
+    const { queue, pauses } = indexerState();
+    const upstreamDays = readUpstream(services.db, Math.min(days, 7));
+    const today = new Date().toISOString().slice(0, 10);
+    const traffic = insights.aiometadata(24 * Math.min(days, 7));
+    const aiometadata = { hours: traffic.hours, coldWarm: traffic.coldWarm };
+    return redactDeep({
+      range: range.data,
+      profileCount: profiles.list().length,
+      performance: {
+        ...readPerf(services.db, hours),
+        eventLoopNow: services.metrics.eventLoop(),
+      },
+      upstream: upstreamDays.map((d) => ({ ...d, hosts: d.hosts.slice(0, 12) })),
+      coverage: {
+        ...coverage,
+        byProfile: coverage.byProfile.map((p) => ({ ...p, name: profileNames[p.profileId] ?? p.profileId })),
+      },
+      topNone: insights.topNone(20, days),
+      providers: {
+        // Index mode: latencies, last errors and pauses live in the indexer thread (it makes the requests).
+        health: insights
+          .providerHealth(days)
+          .filter((h) => !discovery.has(h.id))
+          .map((h) => {
+            const p = live?.providers.find((x) => x.id === h.id);
+            return p ? { ...h, p50: p.p50, p95: p.p95, lastError: p.lastError ?? h.lastError } : h;
+          }),
+        uniqueWins: uniqueWins.get(),
+        pauses,
+        justwatchBreakerOpen: !!services.justwatch?.disabled(),
+        idMap: { titles: idMap.size(), ...(idMap.meta() ?? {}) },
+      },
+      // The indexer's work list: backlog by priority and how long a person waited for a title to be indexed.
+      queue: {
+        queued: queue.queued,
+        delayed: queue.delayed,
+        byPriority: queue.byPriority,
+        perHour: queue.perHour,
+        doneToday: queue.doneToday,
+        waitingSeconds: queue.waitingSeconds,
+        timeToIndex: readTimeToIndex(services.db, hours),
+      },
+      // Upstream requests of the indexer today (UTC day) against the daily budget, per host family with its own cap, and
+      // per host name from the request counters.
+      budget: {
+        requestsToday: queue.requestsToday,
+        requestsCap: queue.budget,
+        families: UPSTREAM_NAMES.map((name) => ({
+          name,
+          used: services.counters.get(`req:${name}`),
+          cap: dailyCapOf(name, services.dailyCaps) ?? null,
+        }))
+          .filter((f) => f.used > 0 || f.cap !== null)
+          .sort((a, b) => b.used - a.used),
+        hosts: upstreamDays.find((d) => d.day === today)?.hosts ?? [],
+      },
+      index: { ...indexCounts(), ready: readiness(hours) },
+      aiometadata,
+      alerts: { counts: alerts.counts(), last: alerts.last(15), transports: alerts.transports() },
+      newTrailers: services.trailerEvents.recent(30),
+    });
+  });
+
+  /** "Send test alert": goes out through the configured transports, once, only when someone presses the button. */
+  app.post('/api/alerts/test', async () => redactDeep({ alert: await services.alerts.sendTest() }));
+
+  /** Per-addon results of the generic addon provider, last 7 days. */
+  app.get('/api/addon-stats', async () => ({ addons: addonStats(services.db) }));
+
+  app.get('/api/providers', async () => {
+    const health = providerHealth();
+    return {
+      providers: registry.info
+        .filter((p) => !discovery.has(p.id))
+        .map((p) => ({
+          ...p,
+          last: health.get(p.id) ?? null,
+          // Base languages for which the provider is core by default (the Settings page derives the default from these);
+          // `coreFallback`: it is core for every language the table does not list.
+          coreLanguages: Object.entries(CORE_BY_LANGUAGE)
+            .filter(([, ids]) => ids.includes(p.id))
+            .map(([language]) => language),
+          coreFallback: CORE_DEFAULT.includes(p.id),
+        })),
+    };
+  });
+
+  // ---- profiles and settings ----
+  app.get('/api/profiles', async () => ({ profiles: profiles.list().map(present) }));
+
+  // Checks the id map source now (session + CSRF like every non-public route); the result is in the log and under
+  // `GET /api/admin/idmap`.
+  app.post('/api/admin/idmap-refresh', async (_req, reply) => {
+    // The indexer thread downloads and swaps the map (the serving thread never does); the result is in the log.
+    services.index?.refreshIdMap();
+    return reply.code(202).send({ started: true });
+  });
+  app.get('/api/admin/idmap', async () => ({
+    titles: services.idMap.size(),
+    perColumn: services.idMap.counts(),
+    running: services.idMap.running(),
+    meta: services.idMap.meta() ?? null,
+  }));
+
+  app.post('/api/profiles', async (req, reply) => {
+    const body = profileBody.parse(req.body ?? {});
+    // A new profile starts in the installation's language (PROFILE_LANGUAGE / DEFAULT_LANGUAGE) unless it brings its own.
+    const given = body.settings ?? {};
+    const plain = typeof given === 'object' && given !== null && !Array.isArray(given);
+    const settings = settingsSchema.parse(plain ? { ...profileDefaults(env), ...given } : given);
+    assertProviders(settings.enabledProviders);
+    const created = await retryBusy(() => profiles.create(body.name ?? 'profile', settings));
+    services.syncAddonSecrets();
+    return reply.code(201).send(present(created));
+  });
+
+  app.get<{ Params: { id: string } }>('/api/profiles/:id', async (req, reply) => {
+    const p = PROFILE_ID.test(req.params.id) ? profiles.get(req.params.id) : undefined;
+    return p ? present(p) : reply.code(404).send({ error: 'not found' });
+  });
+
+  app.put<{ Params: { id: string } }>('/api/profiles/:id', async (req, reply) => {
+    const existing = PROFILE_ID.test(req.params.id) ? profiles.get(req.params.id) : undefined;
+    if (!existing) return reply.code(404).send({ error: 'not found' });
+    const managed = managedOf(existing.id);
+    if (managed) return managedConflict(reply, managed);
+    // The manifest URL never changes; only name and settings do.
+    const body = profileBody.parse(req.body ?? {});
+    const parsed = settingsSchema.parse(body.settings ?? existing.settings);
+    // A provider list that is still the old language's default was never chosen: a language change brings the new defaults.
+    // Opt-in providers (and lists saved when they were still on by default) do not count as an edit.
+    const before = defaultProvidersFor(existing.settings.preferredLanguage);
+    const optIn = optInProvidersFor(existing.settings.preferredLanguage);
+    const current = parsed.enabledProviders.filter((id) => !optIn.includes(id));
+    const untouched = current.length === before.length && before.every((id) => current.includes(id));
+    const settings =
+      parsed.preferredLanguage !== existing.settings.preferredLanguage && untouched
+        ? { ...parsed, enabledProviders: defaultProvidersFor(parsed.preferredLanguage) }
+        : parsed;
+    assertProviders(settings.enabledProviders);
+    const saved = await retryBusy(() => {
+      if (body.name !== undefined) profiles.rename(existing.id, body.name);
+      return profiles.update(existing.id, settings)!;
+    });
+    services.index?.profileChanged(saved.id);
+    services.syncAddonSecrets();
+    return present(saved);
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/profiles/:id', async (req, reply) => {
+    if (profiles.list().length <= 1)
+      return reply.code(409).send({ error: 'the last profile cannot be deleted' });
+    if (!PROFILE_ID.test(req.params.id) || !profiles.get(req.params.id))
+      return reply.code(404).send({ error: 'not found' });
+    const id = req.params.id;
+    const managed = managedOf(id);
+    if (managed) return managedConflict(reply, managed);
+    await retryBusy(() => profiles.delete(id));
+    services.syncAddonSecrets();
+    return reply.code(204).send();
+  });
+
+  // ---- history ----
+  app.get<{
+    Querystring: { result?: string; provider?: string; limit?: string; offset?: string; queued?: string };
+  }>('/api/requests', async (req) => {
+    const { result, provider } = req.query;
+    const { items, total } = history.list({
+      result: result && /^[a-z-]{1,20}$/.test(result) ? result : undefined,
+      provider: provider && /^[a-z0-9-]{1,40}$/.test(provider) ? provider : undefined,
+      // lookups of a warm run are kept apart: ?queued=1 lists them
+      queued: req.query.queued === '1',
+      limit: Math.min(Math.max(Number(req.query.limit) || 50, 1), 200),
+      offset: Math.max(Number(req.query.offset) || 0, 0),
+    });
+    return redactDeep({ items, total });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/requests/:id', async (req, reply) => {
+    const record = REQUEST_ID.test(req.params.id) ? history.get(req.params.id) : undefined;
+    return record ? redactDeep(record) : reply.code(404).send({ error: 'not found' });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/requests/:id/log.txt', async (req, reply) => {
+    const record = REQUEST_ID.test(req.params.id) ? history.get(req.params.id) : undefined;
+    if (!record) return reply.code(404).send({ error: 'not found' });
+    return reply
+      .header('Content-Type', 'text/plain; charset=utf-8')
+      .header(
+        'Content-Disposition',
+        `attachment; filename="trailerdock-${record.imdbId}-${record.id}.log.txt"`,
+      )
+      .send(`${record.log}\n`);
+  });
+
+  /** Re-runs a request with the profile's current settings; provider answers come from the cache. */
+  app.post<{ Params: { id: string } }>('/api/requests/:id/rerun', async (req, reply) => {
+    const record = REQUEST_ID.test(req.params.id) ? history.get(req.params.id) : undefined;
+    if (!record) return reply.code(404).send({ error: 'not found' });
+    if (!profiles.get(record.profileId))
+      return reply.code(409).send({ error: 'the profile of this request no longer exists' });
+    const result = await resolver.resolve({
+      profileId: record.profileId,
+      imdbId: record.imdbId,
+      type: record.type,
+      rerunOf: record.id,
+    });
+    return redactDeep(result.record);
+  });
+
+  // ---- Apple id overrides ----
+  app.get('/api/overrides', async () => ({ overrides: overrides.list() }));
+
+  app.put<{ Params: { imdbId: string } }>('/api/overrides/:imdbId', async (req, reply) => {
+    const imdbId = parseImdbId(req.params.imdbId);
+    if (!imdbId) return badId(reply);
+    const body = overrideBody.parse(req.body ?? {});
+    try {
+      await retryBusy(() => overrides.set({ imdbId, appleId: body.appleId, kind: body.kind }));
+      // The ids of the title changed: the index fetches it again (the Apple source reads the new id).
+      services.index?.refetch(imdbId, body.kind === 'show' ? 'series' : 'movie');
+    } catch (error) {
+      return reply
+        .code(400)
+        .send({ error: 'validation', issues: [{ path: 'appleId', message: (error as Error).message }] });
+    }
+    return overrides.get(imdbId);
+  });
+
+  app.delete<{ Params: { imdbId: string } }>('/api/overrides/:imdbId', async (req, reply) => {
+    const imdbId = parseImdbId(req.params.imdbId);
+    if (!imdbId) return badId(reply);
+    const before = overrides.get(imdbId);
+    await retryBusy(() => overrides.delete(imdbId));
+    if (before) services.index?.refetch(imdbId, before.kind === 'show' ? 'series' : 'movie');
+    return reply.code(204).send();
+  });
+
+  /** Lets the UI resolve an IMDb id on demand. */
+  app.post('/api/resolve', async (req, reply) => {
+    const body = resolveBody.parse(req.body ?? {});
+    const imdbId = parseImdbId(body.imdbId);
+    if (!imdbId) return badId(reply);
+    const profileId = body.profileId ?? profiles.list()[0]!.id;
+    if (!profiles.get(profileId)) return reply.code(404).send({ error: 'not found' });
+    return redactDeep((await resolver.resolve({ profileId, imdbId, type: body.type })).record);
+  });
+}

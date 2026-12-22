@@ -1,0 +1,22 @@
+{
+ "MediaContainer": {
+  "librarySectionID": "home",
+  "librarySectionTitle": "Metadata",
+  "offset": 0,
+  "totalSize": 1,
+  "identifier": "tv.plex.provider.metadata",
+  "size": 1,
+  "Metadata": [
+   {
+    "guid": "plex://movie/613b69464d1516c90af83633",
+    "key": "/library/metadata/613b69464d1516c90af83633",
+    "ratingKey": "613b69464d1516c90af83633",
+    "type": "movie",
+    "title": "Oppenheimer",
+    "year": 2023,
+    "originallyAvailableAt": "2023-07-19",
+    "slug": "oppenheimer-2023-1"
+   }
+  ]
+ }
+}

@@ -1,0 +1,1 @@
+{"id":"io.trailerio.lite.de","version":"1.9.0","name":"Trailerio Deutsch","description":"Trailer addon - Deutsch dubbed trailers","logo":"https://trailerio.cc/icon.png","resources":[{"name":"meta","types":["movie","series"],"idPrefixes":["tt"]}],"types":["movie","series"],"idPrefixes":["tt"],"catalogs":[]}

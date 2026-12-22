@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement or a new provider.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today, and in which setup (client, language)?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: textarea
+    id: provider
+    attributes:
+      label: New provider only
+      description: Site, languages it covers, where its trailers are served from, and its terms or rate expectations.

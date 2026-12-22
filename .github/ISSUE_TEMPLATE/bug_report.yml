@@ -1,0 +1,47 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For a wrong or missing trailer of one title, use the "Missing or wrong trailer" form instead.
+        **Remove secrets before pasting**: API keys, OIDC secrets, session secrets, password hashes, and whole manifest, playback (`/hls`, `/play`) and signed provider URLs (profile ids and tokens are credentials). The startup log prints full manifest URLs.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Image tag (for example 0.1.0, latest or edge) and, if you know it, the commit or image digest.
+      placeholder: '0.1.0, latest or edge'
+    validations:
+      required: true
+  - type: textarea
+    id: chain
+    attributes:
+      label: Client chain
+      description: Which client shows the trailer and how does it reach TrailerDock?
+      placeholder: 'Odin -> AIOMetadata 4.x -> TrailerDock, behind a reverse proxy'
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant configuration
+      description: Env variables and the profile settings involved, without secrets.
+      render: shell
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines of `docker logs`, with secrets and full URLs removed. A sanitized excerpt is fine, or say why you cannot share one (for example a headless instance).
+      render: text

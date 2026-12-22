@@ -1,0 +1,23 @@
+{
+ "MediaContainer": {
+  "librarySectionID": "home",
+  "librarySectionTitle": "Metadata",
+  "offset": 0,
+  "totalSize": 1,
+  "identifier": "tv.plex.provider.metadata",
+  "size": 1,
+  "Metadata": [
+   {
+    "guid": "plex://movie/61b0a23cc2629c42c5fe61cd",
+    "key": "/library/metadata/61b0a23cc2629c42c5fe61cd",
+    "ratingKey": "61b0a23cc2629c42c5fe61cd",
+    "type": "movie",
+    "title": "F1: The Movie",
+    "originalTitle": "F1",
+    "year": 2025,
+    "originallyAvailableAt": "2025-06-25",
+    "slug": "f1-the-movie-2025"
+   }
+  ]
+ }
+}

@@ -1,0 +1,56 @@
+# Example Docker Compose service for TrailerDock, using the published multi-arch image (amd64, arm64). Replace the
+# values marked CHANGE, then `docker compose up -d`.
+services:
+  trailerdock:
+    # `latest` follows releases; pin a version (e.g. 0.1.0) for reproducible upgrades, or use `edge` for the main branch.
+    image: ghcr.io/mclgoerg/trailerdock:latest
+    # To build from a checkout of this repository instead, comment out `image` above and uncomment:
+    # build: .
+    container_name: trailerdock
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      # CHANGE: the address clients (the device that plays a trailer) reach TrailerDock at, over https.
+      PUBLIC_URL: https://trailerdock.example.com
+      # CHANGE: preferred trailer language of the first profile (BCP-47: de-DE, en-US, fr-FR, es-ES, it-IT, pt-BR, ...).
+      # It only seeds the profile, which stays editable in the UI; use PROFILE_LANGUAGE to manage it by env instead.
+      DEFAULT_LANGUAGE: en-US
+      # Behind a reverse proxy: believe X-Forwarded-For only from the proxy itself (CHANGE to its address; pin it with
+      # `ipv4_address` on a network that only the proxy and TrailerDock share). Without a proxy set it to 'false'.
+      TRUST_PROXY: '172.30.0.10'
+      # Upstream requests per day the indexer may spend on seeds, catalogue traffic and refreshes (titles a person asked
+      # for always run). The default is conservative; raise it only on an address of your own.
+      # INDEX_DAILY_BUDGET: "3000"
+      # Optional: localized titles, the original language and release dates (the original language drives the season fill).
+      # TMDB_API_KEY: ""
+      # Sign-in for the web UI (without one the UI stays locked; the addon endpoints work). Pick one:
+      # 1) password: a hash from `docker run --rm -it ghcr.io/mclgoerg/trailerdock node dist/cli.js hash-password`;
+      #    write every `$` of the hash as `$$` in this file.
+      # ADMIN_PASSWORD_HASH: "scrypt$$..."
+      # ADMIN_PASSWORD: ""            # or the password itself, 12+ characters
+      # 2) OIDC, any provider:
+      # OIDC_ISSUER: https://id.example.com
+      # OIDC_CLIENT_ID: trailerdock
+      # OIDC_CLIENT_SECRET: ""        # empty: a public PKCE client
+      # 3) the reverse proxy authenticates: AUTH_MODE=proxy. Every trusted address can sign in as anyone, so trust the proxy's
+      #    single pinned address, never a shared bridge network; the proxy must overwrite the user header on every request
+      #    and TrailerDock's port must not be reachable except through it (see docs/configuration.md).
+      # AUTH_MODE: proxy
+      # AUTH_PROXY_TRUSTED: "172.30.0.10"
+      # SESSION_SECRET: ""            # optional, 32+ characters; generated and stored when unset
+      # Headless: no web UI, only the addon routes. Describe the profile with PROFILE_* (see docs/configuration.md).
+      # UI_ENABLED: "false"
+    expose:
+      - '7000'
+    # ports: ["127.0.0.1:7000:7000"] # local test without a reverse proxy (then set PUBLIC_URL=http://localhost:7000 and TRUST_PROXY=false)
+    volumes:
+      - trailerdock-data:/data
+
+volumes:
+  trailerdock-data:

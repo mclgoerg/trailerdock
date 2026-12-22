@@ -1,0 +1,23 @@
+{
+ "MediaContainer": {
+  "librarySectionID": "home",
+  "librarySectionTitle": "Metadata",
+  "offset": 0,
+  "totalSize": 1,
+  "identifier": "tv.plex.provider.metadata",
+  "size": 1,
+  "Metadata": [
+   {
+    "guid": "plex://movie/61e52548f569e6b1cf81e1b1",
+    "key": "/library/metadata/61e52548f569e6b1cf81e1b1",
+    "ratingKey": "61e52548f569e6b1cf81e1b1",
+    "type": "movie",
+    "title": "Anatomy of a Fall",
+    "originalTitle": "Anatomie d'une chute",
+    "year": 2023,
+    "originallyAvailableAt": "2023-08-23",
+    "slug": "anatomy-of-a-fall-2023"
+   }
+  ]
+ }
+}
