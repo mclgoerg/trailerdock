@@ -178,18 +178,90 @@ const EVIDENCE_TEXT: Record<string, string> = {
   'market-code': 'language guessed from a market code (audio not verified)',
 };
 
+/** One trailer of an answer as the sentence and the season strip see it. `language` is a display name. */
+export interface AnswerItem {
+  language: string;
+  /** In the profile's preferred language (the others are fallback or fill). */
+  preferred: boolean;
+  season?: number;
+  provider: string;
+}
+
+/** `seasons 1 to 5`, `season 3`, `seasons 1, 4 and 6`: consecutive runs of three or more are written as a range. */
+export function seasonsText(seasons: number[]): string {
+  const sorted = [...new Set(seasons)].sort((a, b) => a - b);
+  const runs: number[][] = [];
+  for (const s of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && last[last.length - 1] === s - 1) last.push(s);
+    else runs.push([s]);
+  }
+  const words = runs.flatMap((run) =>
+    run.length >= 3 ? [`${run[0]} to ${run[run.length - 1]}`] : run.map(String),
+  );
+  const list =
+    words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0];
+  return `${sorted.length === 1 ? 'season' : 'seasons'} ${list ?? ''}`.trim();
+}
+
+const unique = <T>(values: T[]): T[] => [...new Set(values)];
+
+/** The extra sentences when the answer holds preferred-language trailers and fill or fallback ones. */
+function mixedSentence(
+  items: AnswerItem[],
+  wanted: string,
+  fill: boolean,
+  latestFirst: boolean | undefined,
+): string {
+  const preferred = items.filter((i) => i.preferred);
+  const others = items.filter((i) => !i.preferred);
+  const seasons = (list: AnswerItem[]) => list.flatMap((i) => (i.season === undefined ? [] : [i.season]));
+  const providers = unique(preferred.map((i) => i.provider)).join(', ');
+  const languages = unique(others.map((i) => i.language)).join(' and ');
+  const parts: string[] = [];
+  parts.push(
+    seasons(preferred).length
+      ? `${wanted} trailers for ${seasonsText(seasons(preferred))} (${providers}).`
+      : `${preferred.length} ${wanted} trailer${preferred.length === 1 ? '' : 's'} (${providers}).`,
+  );
+  const how = fill ? 'fill missing seasons' : 'fallback';
+  if (seasons(others).length) {
+    const text = seasonsText(seasons(others));
+    parts.push(
+      `${text[0]!.toUpperCase()}${text.slice(1)} ${seasons(others).length === 1 ? 'has' : 'have'} none in ${wanted}, so ${seasons(others).length === 1 ? 'it gets' : 'they get'} ${languages} (${how}).`,
+    );
+  } else {
+    parts.push(`${others.length} more in ${languages} (${how}).`);
+  }
+  const first = items[0]?.season;
+  if (first !== undefined)
+    parts.push(`${latestFirst ? 'Latest season first' : 'Spoiler-safe order'} puts S${first} first.`);
+  return parts.join(' ');
+}
+
 /**
- * One sentence on Detail that says why this answer came out: the chosen trailer's language, source and evidence, or why
- * there is no trailer. `language`/`wanted` are display names.
+ * One sentence on Detail that says why this answer came out: what the answer holds per language (the preferred-language
+ * trailers and the fill or fallback ones), or why there is no trailer. `language`/`wanted` are display names. Without
+ * `items` it describes the first trailer only.
  */
 export function whySentence(input: {
   result: string;
   wanted: string;
   chosen?: { language: string; provider: string; evidence?: string; height?: number };
+  /** Every trailer of the answer, in order. */
+  items?: AnswerItem[];
+  fillMissingSeasons?: boolean;
+  latestSeasonFirst?: boolean;
   failedProvider?: string;
   fallbackEnabled: boolean;
 }): string {
-  const { result, wanted, chosen } = input;
+  const { result, wanted, chosen, items } = input;
+  if (
+    items?.some((i) => i.preferred) &&
+    items.some((i) => !i.preferred) &&
+    (result === 'preferred' || result === 'fallback')
+  )
+    return mixedSentence(items, wanted, !!input.fillMissingSeasons, input.latestSeasonFirst);
   if (chosen && (result === 'preferred' || result === 'fallback')) {
     const how = EVIDENCE_TEXT[chosen.evidence ?? ''];
     const lead =
@@ -210,6 +282,23 @@ export function whySentence(input: {
         ? `No source has a trailer in ${wanted} or a fallback language.`
         : `No source has a ${wanted} trailer, and fallback is off.`;
   }
+}
+
+/** The name as Odin shows it: it cuts after about 28 characters. */
+export function odinName(name: string, max = 28): string {
+  return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
+}
+
+/** Seasons 1 to the last one with a trailer, each with its language code (empty when no trailer covers the season). */
+export function seasonStrip(items: { season?: number; language?: string }[]): {
+  season: number;
+  language?: string;
+}[] {
+  const last = Math.max(0, ...items.map((i) => i.season ?? 0));
+  return Array.from({ length: last }, (_, i) => ({
+    season: i + 1,
+    language: items.find((it) => it.season === i + 1)?.language,
+  }));
 }
 
 /** One line for an addon's last 7 days, or undefined when it has not run yet. */

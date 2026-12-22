@@ -132,9 +132,13 @@ function ProfileTile({
 }
 
 function Overrides({ overrides, reload }: { overrides: Override[]; reload: () => void }) {
-  const [imdbId, setImdbId] = useState('');
+  // Detail links here with the title filled in (`?override=tt…&kind=show#overrides`).
+  const prefill = new URLSearchParams(window.location.search);
+  const [imdbId, setImdbId] = useState(() => prefill.get('override') ?? '');
   const [appleId, setAppleId] = useState('');
-  const [kind, setKind] = useState<'movie' | 'show'>('movie');
+  const [kind, setKind] = useState<'movie' | 'show'>(() =>
+    prefill.get('kind') === 'show' ? 'show' : 'movie',
+  );
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 

@@ -1578,6 +1578,155 @@ pre {
 .tile .info {
   margin-top: 4px;
 }
+.viewswitch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.viewswitch button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 50px;
+  border: 1px solid var(--line);
+  background: #0a0b0ca6;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 560;
+}
+.viewswitch button[aria-pressed='true'] {
+  background: #fff;
+  color: #0b1116;
+  border-color: #fff;
+}
+.seasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.seasons li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0a0b0ca6;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.seasons li.empty {
+  border-style: dashed;
+  color: var(--muted);
+}
+.seasons i {
+  font-style: normal;
+  font-weight: 480;
+}
+.seasons b {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: #0b1116;
+}
+.seasons b.pref {
+  background: var(--mint);
+}
+.seasons b.fill {
+  background: var(--amber);
+}
+.odin {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+.odin-list {
+  display: grid;
+  gap: 8px;
+  max-width: 380px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: #000;
+  color: #fff;
+}
+.odin-list small,
+.odin-list i {
+  color: #b0b6c1;
+}
+.odin-list div {
+  display: flex;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #1c1e22;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.odin-list i {
+  font-style: normal;
+  font-size: 12px;
+  min-width: 10px;
+}
+.odin-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  align-self: center;
+}
+.odin-notes li {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.odin-notes small {
+  color: var(--muted);
+}
+.odin-notes .warn b {
+  color: var(--amber);
+}
+.sources-said {
+  margin-bottom: 24px;
+}
+.sources-said h2 {
+  margin-bottom: 12px;
+}
+.sources-said ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sources-said li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.sources-said li > .icon {
+  color: var(--muted);
+}
+.sources-said li.bad > .icon {
+  color: var(--red);
+}
+.sources-said li small {
+  display: block;
+  color: var(--muted);
+}
+@media (min-width: 930px) {
+  .odin {
+    grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+    gap: 6%;
+  }
+}
 .settings-used {
   display: grid;
   grid-template-columns: max-content 1fr;
