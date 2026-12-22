@@ -313,6 +313,84 @@ export function registerApi(
     });
   });
 
+  /**
+   * Home from the index: what the index holds for one profile, the newest trailers with a stream that plays, AIOMetadata
+   * traffic and answer time of the last 24 hours, and how often each title that needed attention was asked. Small
+   * aggregates and primary-key reads only (no upstream request, no history scan beyond 24 hours).
+   */
+  app.get<{ Querystring: { profile?: string } }>('/api/home', async (req, reply) => {
+    const all = profiles.list();
+    const wanted = req.query.profile;
+    const profile = wanted ? all.find((p) => p.id === wanted) : all[0];
+    if (!profile) return reply.code(404).send({ error: wanted ? 'unknown profile' : 'no profile' });
+    const { db, insights } = services;
+    services.metrics.flush();
+    const byResult = Object.fromEntries(
+      (
+        db
+          .prepare(
+            'SELECT result, COUNT(*) AS n, SUM(trailers > 0) AS withTrailers FROM idx_answers WHERE profile_id = ? GROUP BY result',
+          )
+          .all(profile.id) as { result: string; n: number; withTrailers: number }[]
+      ).map((r) => [r.result, { n: Number(r.n), withTrailers: Number(r.withTrailers) }]),
+    );
+    const answers = Object.values(byResult).reduce((n, r) => n + r.n, 0);
+    const withTrailers = Object.values(byResult).reduce((n, r) => n + r.withTrailers, 0);
+    const stream = db.prepare(
+      'SELECT body FROM idx_answers WHERE profile_id = ? AND imdb_id = ? AND type = ?',
+    );
+    const seen = new Set<string>();
+    const newTrailers = services.trailerEvents
+      .recent(60)
+      .filter((e) => !seen.has(`${e.imdbId}/${e.type}`) && seen.add(`${e.imdbId}/${e.type}`))
+      .slice(0, 8)
+      .map((e) => {
+        const row = stream.get(profile.id, e.imdbId, e.type) as { body: string } | undefined;
+        const first = row
+          ? (JSON.parse(row.body) as { items?: { title: string; url: string }[] }).items?.[0]
+          : undefined;
+        return {
+          ts: e.ts,
+          imdbId: e.imdbId,
+          type: e.type,
+          ...(e.title ? { title: e.title } : {}),
+          kind: e.kind,
+          ...(e.provider ? { provider: e.provider } : {}),
+          ...(first?.url ? { stream: { title: first.title, url: first.url } } : {}),
+        };
+      });
+    const traffic = insights.aiometadata(24);
+    const hours = traffic.hours.slice(-24).map((h) => ({ hour: h.hour, answers: h.answers }));
+    const { p99Ms, non200, requests } = readPerf(db, 24).meta;
+    const asked = Object.fromEntries(
+      (
+        db
+          .prepare(
+            "SELECT imdb_id AS imdbId, COUNT(*) AS n FROM requests WHERE ts >= ? AND queued = 0 AND result != 'preferred' GROUP BY imdb_id",
+          )
+          .all(Date.now() - 24 * 3600_000) as { imdbId: string; n: number }[]
+      ).map((r) => [r.imdbId, Number(r.n)]),
+    );
+    return redactDeep({
+      profile: { id: profile.id, name: profile.name, language: profile.settings.preferredLanguage },
+      profileCount: all.length,
+      index: {
+        titles: Number((db.prepare('SELECT COUNT(*) AS n FROM idx_titles').get() as { n: number }).n),
+        answers,
+        withTrailers,
+        preferred: byResult['preferred']?.n ?? 0,
+      },
+      newTrailers,
+      aiometadata: {
+        answers: hours.reduce((n, h) => n + h.answers, 0),
+        hours,
+        warmShare: traffic.coldWarm.warmShare,
+      },
+      meta: { requests, p99Ms, non200 },
+      asked,
+    });
+  });
+
   /** "Send test alert": goes out through the configured transports, once, only when someone presses the button. */
   app.post('/api/alerts/test', async () => redactDeep({ alert: await services.alerts.sendTest() }));
 

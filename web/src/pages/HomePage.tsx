@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { api, type ApiError } from '../lib/api';
 import { causeLabel, qualityLabel, relativeTime, statusLine } from '../lib/format';
+import { countOf, groupByTitle, percentOf, sparkHeights, type HomeReport } from '../lib/home';
 import { languageName } from '../lib/lang';
 import { backdropUrl, langBadge, posterUrl, providerName } from '../lib/media';
 import type { DeliveredItem, Stats } from '../lib/types';
@@ -67,16 +68,132 @@ function Tile({ item, showProfile }: { item: DeliveredItem; showProfile: boolean
   );
 }
 
+type NewTrailer = HomeReport['newTrailers'][number];
+
+function newSpec(n: NewTrailer): PlaySpec | undefined {
+  if (!n.stream) return undefined;
+  return {
+    title: n.title ?? n.imdbId,
+    url: n.stream.url,
+    summary: n.stream.title,
+    facts: [
+      { label: 'Stream', value: n.stream.title },
+      ...(n.provider ? [{ label: 'Found by', value: providerName(n.provider) }] : []),
+    ],
+  };
+}
+
+/** Where a title without a playable stream goes: History's lookup, prefilled. */
+const lookupLink = (n: NewTrailer) => `/history?lookup=${n.imdbId}&type=${n.type}`;
+
+function NewTile({ n }: { n: NewTrailer }) {
+  const play = usePlayer();
+  const [broken, setBroken] = useState(false);
+  const name = n.title ?? n.imdbId;
+  const spec = newSpec(n);
+  const cover = (
+    <>
+      {!broken && (
+        <img
+          src={backdropUrl(n.imdbId)}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setBroken(true)}
+        />
+      )}
+      <span className="tags">
+        <b>{n.type === 'series' ? 'Series' : 'Movie'}</b>
+      </span>
+      {spec && (
+        <span className="disc">
+          <Icon name="play" fill />
+        </span>
+      )}
+    </>
+  );
+  return (
+    <article>
+      {spec ? (
+        <button
+          className={`thumb cover${broken ? ' empty' : ''}`}
+          aria-label={`Play trailer for ${name}`}
+          onClick={() => play(spec)}
+        >
+          {cover}
+        </button>
+      ) : (
+        <Link
+          className={`thumb cover${broken ? ' empty' : ''}`}
+          to={lookupLink(n)}
+          aria-label={`Look up ${name}`}
+        >
+          {cover}
+        </Link>
+      )}
+      <h3>{name}</h3>
+      <p className="info">
+        <b>{n.provider ? providerName(n.provider) : 'Indexer'}</b> · {relativeTime(n.ts)}
+      </p>
+    </article>
+  );
+}
+
+function Kpis({ home }: { home: HomeReport }) {
+  const { index, aiometadata, meta, profile } = home;
+  const share = percentOf(index.preferred, index.answers);
+  const spark = sparkHeights(aiometadata.hours.map((h) => h.answers));
+  return (
+    <div className="home-kpis" id="kpis">
+      <div>
+        <b>{index.withTrailers.toLocaleString('en-US')}</b>
+        <small>
+          titles with a trailer
+          {index.answers
+            ? ` · ${percentOf(index.withTrailers, index.answers)}% of ${index.answers.toLocaleString('en-US')}`
+            : ''}
+        </small>
+      </div>
+      <div>
+        <b className="ok">{share === null ? '–' : `${share}%`}</b>
+        <small>
+          in {languageName(profile.language)} ({countOf(index.preferred, 'title')})
+          {home.profileCount > 1 ? ` · profile ${profile.name}` : ''}
+        </small>
+      </div>
+      <div>
+        <b>{aiometadata.answers.toLocaleString('en-US')}</b>
+        <small>answers to AIOMetadata in 24 h</small>
+        {spark.length > 1 && (
+          <span className="spark" aria-hidden="true">
+            {spark.map((h, i) => (
+              <i key={i} style={{ height: `${h}%` }} />
+            ))}
+          </span>
+        )}
+      </div>
+      <div>
+        <b>{meta.p99Ms === null ? '–' : `${Math.round(meta.p99Ms)} ms`}</b>
+        <small>p99 answer time · {countOf(meta.non200, 'error')}</small>
+      </div>
+    </div>
+  );
+}
+
 export function HomePage() {
   const play = usePlayer();
   const [stats, setStats] = useState<Stats>();
+  const [home, setHome] = useState<HomeReport>();
   const [error, setError] = useState<string>();
   const [heroBroken, setHeroBroken] = useState(false);
   const rail = useRef<HTMLDivElement>(null);
+  const newRail = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
-      setStats(await api.stats('24h'));
+      const [nextStats, nextHome] = await Promise.all([api.stats('24h'), api.home()]);
+      setStats(nextStats);
+      setHome(nextHome);
       setError(undefined);
     } catch (e) {
       setError((e as ApiError).message);
@@ -89,9 +206,14 @@ export function HomePage() {
     return () => window.clearInterval(t);
   }, [load]);
 
-  const latest = stats?.recent[0];
-  const earlier = stats?.recent.slice(1) ?? [];
-  useEffect(() => setHeroBroken(false), [latest?.imdbId]);
+  // Hero: the newest trailer the index found. Without one (a fresh index), the latest delivery to AIOMetadata.
+  const fresh = home?.newTrailers ?? [];
+  const hero = fresh[0];
+  const heroSpec = hero && newSpec(hero);
+  const latest = hero ? undefined : stats?.recent[0];
+  const heroId = hero?.imdbId ?? latest?.imdbId;
+  const delivered = (stats?.recent ?? []).filter((d) => d.result === 'preferred');
+  useEffect(() => setHeroBroken(false), [heroId]);
   const showProfile = (stats?.profileCount ?? 1) > 1;
   const status = stats
     ? statusLine({
@@ -100,20 +222,16 @@ export function HomePage() {
       })
     : undefined;
   const paused = !!stats?.index.pauses.length;
-  // One share across profiles that want different languages needs its breakdown: a tooltip and an accessible name.
-  const breakdown = (stats?.profiles ?? [])
-    .map((p) => `${p.name} · ${p.language}: ${Math.round(p.share * 100)}% (${p.preferred} of ${p.total})`)
-    .join('\n');
   const causes = CAUSES.filter((c) => (stats?.attentionByCause[c] ?? 0) > 0);
-  const scroll = (dir: number) =>
-    rail.current?.scrollBy({ left: dir * rail.current.clientWidth * 0.8, behavior: 'smooth' });
+  const scroll = (target: RefObject<HTMLDivElement | null>, dir: number) =>
+    target.current?.scrollBy({ left: dir * target.current.clientWidth * 0.8, behavior: 'smooth' });
 
   return (
     <>
-      <section className={`hero home-hero cover${latest ? '' : ' bare'}`}>
-        {latest && !heroBroken && (
+      <section className={`hero home-hero cover${heroId ? '' : ' bare'}`}>
+        {heroId && !heroBroken && (
           <img
-            src={backdropUrl(latest.imdbId)}
+            src={backdropUrl(heroId)}
             alt=""
             referrerPolicy="no-referrer"
             onError={() => setHeroBroken(true)}
@@ -128,7 +246,32 @@ export function HomePage() {
             <span>{status?.text ?? 'Loading…'}</span>
             <Icon name="right" />
           </Link>
-          {latest ? (
+          {hero ? (
+            <>
+              <p className="when">New in your index · {relativeTime(hero.ts)}</p>
+              <h1>{hero.title ?? hero.imdbId}</h1>
+              <div className="actions">
+                {heroSpec ? (
+                  <button
+                    id="heroPlay"
+                    className="btn"
+                    aria-label={`Play trailer for ${hero.title ?? hero.imdbId}`}
+                    onClick={() => play(heroSpec)}
+                  >
+                    <Icon name="play" fill /> Play trailer
+                  </button>
+                ) : (
+                  <Link id="heroPlay" className="btn" to={lookupLink(hero)}>
+                    <Icon name="search" /> Look up
+                  </Link>
+                )}
+                <div className="stream">
+                  <b>{hero.stream?.title ?? 'Trailer found'}</b>
+                  found by the indexer, not by a request
+                </div>
+              </div>
+            </>
+          ) : latest ? (
             <>
               <p className="when">Latest delivery · {relativeTime(latest.ts)}</p>
               <h1>
@@ -170,21 +313,42 @@ export function HomePage() {
 
       <div className="shell">
         {error && <div className="notice error">{error}</div>}
-        {earlier.length > 0 && (
+        {home && <Kpis home={home} />}
+        {fresh.length > 0 && (
+          <section id="fresh">
+            <div className="head">
+              <h2>New trailers in your index</h2>
+              <div className="arrows">
+                <button aria-label="Previous titles" onClick={() => scroll(newRail, -1)}>
+                  <Icon name="left" />
+                </button>
+                <button aria-label="Next titles" onClick={() => scroll(newRail, 1)}>
+                  <Icon name="right" />
+                </button>
+              </div>
+            </div>
+            <div className="rail" ref={newRail}>
+              {fresh.map((n) => (
+                <NewTile key={`${n.imdbId}/${n.type}`} n={n} />
+              ))}
+            </div>
+          </section>
+        )}
+        {delivered.length > 0 && (
           <section id="recent">
             <div className="head">
               <h2>Recently delivered</h2>
               <div className="arrows">
-                <button aria-label="Previous titles" onClick={() => scroll(-1)}>
+                <button aria-label="Previous titles" onClick={() => scroll(rail, -1)}>
                   <Icon name="left" />
                 </button>
-                <button aria-label="Next titles" onClick={() => scroll(1)}>
+                <button aria-label="Next titles" onClick={() => scroll(rail, 1)}>
                   <Icon name="right" />
                 </button>
               </div>
             </div>
             <div className="rail" ref={rail}>
-              {earlier.map((item) => (
+              {delivered.map((item) => (
                 <Tile key={item.id} item={item} showProfile={showProfile} />
               ))}
             </div>
@@ -194,10 +358,11 @@ export function HomePage() {
         {stats && (
           <Link to="/insights#coverage" className="recap" id="recap">
             <span>Last 24 hours</span>
-            <span title={breakdown || undefined}>
-              {stats.total
-                ? `${stats.total.toLocaleString('en-US')} request${stats.total === 1 ? '' : 's'}${stats.preferredShare === null ? '' : ` · ${Math.round(stats.preferredShare * 100)}% preferred`}`
-                : 'No requests yet'}
+            <span>
+              {home && home.aiometadata.answers > 0
+                ? `${countOf(home.aiometadata.answers, 'answer')} · `
+                : ''}
+              {stats.total ? `${countOf(stats.total, 'request')} in History` : 'No requests in History yet'}
             </span>
             <Icon name="right" />
           </Link>
@@ -219,32 +384,37 @@ export function HomePage() {
               ))}
             </p>
             <div className="cards">
-              {stats.attention.slice(0, 4).map((a) => {
-                const meta = RESULT_META[a.result] ?? RESULT_META['none']!;
-                return (
-                  <Link key={a.id} to={`/history/${a.id}`} className="issue btn">
-                    <img
-                      className="poster"
-                      src={posterUrl(a.imdbId)}
-                      alt=""
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                    <span className="grow">
-                      <span className={`status s-${a.result}`}>
-                        <Icon name={meta.icon} /> {meta.label}
-                        {showProfile && a.profileName && <span className="muted"> · {a.profileName}</span>}
+              {groupByTitle(stats.attention, home?.asked ?? {})
+                .slice(0, 4)
+                .map((a) => {
+                  const meta = RESULT_META[a.result] ?? RESULT_META['none']!;
+                  return (
+                    <Link key={a.id} to={`/history/${a.id}`} className="issue btn">
+                      <img
+                        className="poster"
+                        src={posterUrl(a.imdbId)}
+                        alt=""
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                      <span className="grow">
+                        <span className={`status s-${a.result}`}>
+                          <Icon name={meta.icon} /> {meta.label}
+                          {showProfile && a.profileName && <span className="muted"> · {a.profileName}</span>}
+                        </span>
+                        <b>
+                          {a.title ?? a.imdbId}
+                          {a.year ? ` (${a.year})` : ''}
+                        </b>
+                        <small>
+                          {a.reason}
+                          {a.asked > 1 ? ` Asked ${a.asked}×.` : ''}
+                        </small>
                       </span>
-                      <b>
-                        {a.title ?? a.imdbId}
-                        {a.year ? ` (${a.year})` : ''}
-                      </b>
-                      <small>{a.reason}</small>
-                    </span>
-                    <Icon name="right" />
-                  </Link>
-                );
-              })}
+                      <Icon name="right" />
+                    </Link>
+                  );
+                })}
             </div>
           </section>
         )}
