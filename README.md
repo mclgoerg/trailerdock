@@ -128,7 +128,7 @@ complying with the terms of the sites it reads from.
 
 ## Development
 
-Node 24: `npm ci`, `npm run dev` (loads `.env`; API on :7000), `npm run dev:web` (Vite on :5173), `npm test`,
+Node 24 or newer (CI and the image use 26): `npm ci`, `npm run dev` (loads `.env`; API on :7000), `npm run dev:web` (Vite on :5173), `npm test`,
 `npm run lint`, `npm run build`; setup details are in [CONTRIBUTING.md](CONTRIBUTING.md). Internals (index-first request path,
 scheduler, budgets): [docs/architecture.md](docs/architecture.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md),
 security reports: [SECURITY.md](SECURITY.md).

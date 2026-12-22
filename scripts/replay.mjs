@@ -1,6 +1,6 @@
 // Replays a title list against the meta route like AIOMetadata's warm run and prints what it saw.
 // Usage: BASE=http://trailerdock:7000 PROFILE=<id> FILE=titles.txt CONCURRENCY=4 [LIMIT=500] node scripts/replay.mjs
-// FILE has one title per line: `movie tt0003419` or `series tt0903747`. No dependencies (runs in node:24-alpine).
+// FILE has one title per line: `movie tt0003419` or `series tt0903747`. No dependencies (runs in node:26-alpine).
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 
