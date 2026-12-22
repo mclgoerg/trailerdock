@@ -1,6 +1,6 @@
 # TrailerDock with AIOMetadata
 
-The primary client chain is TrailerDock → AIOMetadata → Odin (a Jellyfin client). See [clients](clients.md) for how the clients read an addon's answer. The numbers below are AIOMetadata 4.x defaults.
+The primary chain is TrailerDock → AIOMetadata → any client that reads its metadata, Jellyfin-based (for example Odin) or Stremio-based (for example Stremio or Nuvio). End-to-end playback was tested with Odin. See [clients](clients.md) for how the clients read an addon's answer. The numbers below are AIOMetadata 4.x defaults.
 
 ## Connect it
 
@@ -13,15 +13,16 @@ The primary client chain is TrailerDock → AIOMetadata → Odin (a Jellyfin cli
    AIOMetadata then keeps its own trailers for that title (possibly YouTube ones) for the empty-answer TTL. So first
    request the answer directly, for example `curl https://<host>/p/<profileId>/meta/movie/tt0000000.json` (use a real
    IMDb id), repeat it until `trailerStreams` is not empty (the indexer fetches the title right after the first request),
-   and only then open the title in AIOMetadata/Odin. Reopening a title right after the first try is not a reliable test:
+   and only then open the title in your client. Reopening a title right after the first try is not a reliable test:
    a cached empty answer stays until `TRAILER_ADDON_EMPTY_TTL` has passed (24 hours by default, 30 minutes with the
    recommended settings below), and the next lookup then needs a title the providers actually had a trailer for.
-5. In Odin the YouTube app must **not** open for a TrailerDock trailer, and the audio should be in the configured
-   language. Direct MP4/HLS URLs play in Odin's own player; a source's own multi-audio HLS stream only starts in the
+5. In the client (tested: Odin) the YouTube app must **not** open for a TrailerDock trailer, and the audio should be in
+   the configured language. Direct MP4/HLS URLs play in the client's own player; a source's own multi-audio HLS stream only starts in the
    wanted language when its default audio track is that language (TrailerDock trims the others).
 
-Odin reads only Jellyfin `RemoteTrailers`, which AIOMetadata builds from `meta.trailerStreams` (direct URLs first,
-then YouTube links, at most 8). A trailer that comes from TrailerDock never opens the YouTube app: TrailerDock never returns a `ytId`.
+Jellyfin-based clients such as Odin read Jellyfin `RemoteTrailers`, which AIOMetadata builds from `meta.trailerStreams`
+(direct URLs first, then YouTube links, at most 8). Stremio-based clients get `meta.trailerStreams` in AIOMetadata's meta
+answer. A trailer that comes from TrailerDock never opens the YouTube app: TrailerDock never returns a `ytId`.
 
 ## How AIOMetadata asks
 
@@ -66,4 +67,4 @@ by AIOMetadata, after `TRAILER_ADDON_EMPTY_TTL`, finds it. A catalog warm run fi
 the background; titles reached via search or "Next Up" are indexed by their first open. Avoid redeploying while the app
 is in use: TrailerDock drains in-flight requests on `SIGTERM`, but a restart still costs the start-up time.
 
-- **More than 8 trailers in Odin:** AIOMetadata's Jellyfin layer shows at most `JELLYFIN_MAX_TRAILERS` (default 8) trailers. For series with many seasons set e.g. `JELLYFIN_MAX_TRAILERS=12` in AIOMetadata and the profile's "Max trailers per series" to the same value.
+- **More than 8 trailers in Jellyfin clients:** AIOMetadata's Jellyfin layer shows at most `JELLYFIN_MAX_TRAILERS` (default 8) trailers. For series with many seasons set e.g. `JELLYFIN_MAX_TRAILERS=12` in AIOMetadata and the profile's "Max trailers per series" to the same value.

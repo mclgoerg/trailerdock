@@ -32,7 +32,7 @@ Open <http://localhost:7000>, sign in with the password, and copy the manifest U
 multi-arch (amd64, arm64) and published as `latest`, `vX.Y.Z`, `X.Y.Z`, `X.Y` and `edge`. To build it yourself instead:
 `docker build -t trailerdock .` and use `trailerdock` as the image name.
 
-**2. Run it for real.** The device that plays a trailer (a phone, a TV, Odin) fetches `/hls` and `/play` URLs from
+**2. Run it for real.** The device that plays a trailer (the client app on a phone or TV) fetches `/hls` and `/play` URLs from
 TrailerDock itself, so it must be able to reach it:
 
 - Give TrailerDock a public https address, for example `https://trailerdock.example.com`: DNS, TLS termination in a reverse
@@ -51,10 +51,13 @@ printed by `docker exec trailerdock node dist/cli.js profiles`. **It is the prof
 
 ## Clients
 
-- **AIOMetadata → Odin** (Jellyfin client): the primary chain. In AIOMetadata choose _Trailer provider → Addon_ and paste
-  the manifest URL. AIOMetadata caches answers per title for 24 hours. See [docs/aiometadata.md](docs/aiometadata.md).
-- **Stremio and Nuvio**: experimental and untested in playback. Current Nuvio releases do not read direct `trailerStreams`
-  URLs (development branches do); see [docs/clients.md](docs/clients.md).
+- **Any client behind AIOMetadata** (the primary setup): TrailerDock is AIOMetadata's trailer addon, so every client that
+  gets its metadata from AIOMetadata receives the trailers: Jellyfin-based clients such as Odin through Jellyfin
+  `RemoteTrailers`, Stremio-based clients such as Stremio or Nuvio through `meta.trailerStreams`. In AIOMetadata choose
+  _Trailer provider → Addon_ and paste the manifest URL. AIOMetadata caches answers per title for 24 hours. Tested end to
+  end with Odin; whether a client plays a direct trailer URL in its own player depends on the client (current Nuvio
+  releases only use YouTube ids, development branches read direct URLs). See [docs/aiometadata.md](docs/aiometadata.md).
+- **Directly as a Stremio addon** (without AIOMetadata): experimental, see [docs/clients.md](docs/clients.md).
 - Details of how clients read an addon: [docs/clients.md](docs/clients.md).
 
 ## Configuration
