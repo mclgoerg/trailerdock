@@ -3004,3 +3004,232 @@ h3.group {
     gap: 8px;
   }
 }
+
+/* Settings: provider rows with the last 7 days, the dry run, Connect */
+#sources .srow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  min-height: 0;
+  padding: 10px 0;
+}
+#sources .srow .pname {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#sources .srow .coreChip {
+  min-height: 0;
+  margin-top: 0;
+  line-height: 1.4;
+}
+#sources .srow .pstats {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 13px;
+  font-weight: 430;
+  color: var(--muted);
+}
+#sources .srow .pstats em {
+  font-style: normal;
+  color: var(--amber);
+}
+#sources .srow .win {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+#sources .srow .win .bar {
+  display: block;
+  width: 72px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+#sources .srow .win .bar b {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+}
+#sources .srow > input {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+#sources .srowHead {
+  display: none;
+}
+@media (min-width: 940px) {
+  #sources .srow,
+  #sources .srowHead {
+    grid-template-columns: minmax(0, 1fr) 170px 190px 50px 46px;
+    gap: 16px;
+  }
+  #sources .srowHead {
+    display: grid;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  #sources .srow .pstats {
+    display: contents;
+  }
+  #sources .srow .left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  #sources .srow .win {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #sources .srow .found {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #sources .srow .speed {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  #sources .srow > input {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  #sources .srow .pstats > span {
+    align-self: center;
+    font-size: 13px;
+    font-weight: 430;
+    color: var(--muted);
+  }
+}
+.layout section.dryrun {
+  margin-top: -14px;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.dryrun h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.pill.new {
+  margin-left: 4px;
+  color: var(--violet, #b49bff);
+  background: color-mix(in srgb, var(--violet, #b49bff) 18%, transparent);
+}
+.tester {
+  display: grid;
+  gap: 12px;
+}
+.tester .flex {
+  flex-wrap: wrap;
+}
+.tester .flex input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.tester .testResult {
+  display: grid;
+  gap: 8px;
+}
+.tester .testResult p {
+  margin: 0;
+}
+.odin {
+  max-width: 420px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #000;
+  display: grid;
+  gap: 8px;
+}
+.odin ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.odin li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.odin li .n {
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 10px;
+}
+.steps {
+  display: grid;
+  gap: 14px;
+}
+.step {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.step .no {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--bg);
+  font-size: 14px;
+}
+.step h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.step p {
+  margin: 0 0 10px;
+}
+.step .flex input {
+  flex: 1;
+  min-width: 0;
+}
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.checks li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.checks li .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.checks li.ok .icon {
+  color: var(--mint);
+}
+.checks li.warn .icon,
+.checks li.wait .icon {
+  color: var(--amber);
+}
+.tester .flex select {
+  width: auto;
+  flex: none;
+}

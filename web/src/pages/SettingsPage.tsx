@@ -22,9 +22,21 @@ import { LanguageHint, LanguageSelect } from '../components/LanguageSelect';
 import { loadCoverage, useCoverage } from '../lib/coverage';
 import { useToast } from '../components/Player';
 import { Link } from '../router';
+import { ConnectSection } from '../components/ConnectSection';
+import { TitleTester } from '../components/TitleTester';
+import {
+  foundLabel,
+  speedLabel,
+  typesNote,
+  winLabel,
+  winShare,
+  type ProviderStat,
+  type ProviderStats,
+} from '../lib/providers';
 
 const QUALITIES: Settings['preferredQuality'][] = [2160, 1080, 720, 'best-compatible'];
 const SECTIONS = [
+  ['setup', 'Connect', 'plug'],
   ['profile', 'Profile', 'sparkle'],
   ['preferences', 'Preferences', 'sliders'],
   ['sources', 'Providers', 'globe'],
@@ -41,13 +53,15 @@ function Lock({ locked, children }: { locked: boolean; children: ReactNode }) {
   );
 }
 
-/** One provider: name and switch; a status line only when its last run failed, the reason when it cannot run. */
+/** One provider: name with its tier chip, languages, the last 7 days and the switch; a line when it failed or cannot run. */
 function ProviderRow({
   p,
   on,
   onToggle,
   core,
   onCore,
+  stat,
+  preferred,
 }: {
   p: ProviderStatus;
   on: boolean;
@@ -55,37 +69,66 @@ function ProviderRow({
   /** Whether an answer waits for this provider; absent for providers that cannot be core (not enabled). */
   core?: boolean;
   onCore?: (core: boolean) => void;
+  stat?: ProviderStat;
+  /** Published preferred answers of the unique-wins window (the base of the share). */
+  preferred?: number;
 }) {
   const failing = p.available && (p.last?.status === 'failed' || p.last?.status === 'timeout');
+  const share = stat ? winShare(stat.uniqueWins, preferred) : null;
+  const note = stat ? typesNote(stat.types) : '';
+  const languages = Array.isArray(p.languages) ? p.languages.join(' ') : 'All languages';
   return (
     <label className="srow" data-provider={p.id}>
       <span className="left">
-        {providerName(p.id)}
-        {!p.available && <small>Unavailable · {shortReason(p.reason)}</small>}
+        <span className="pname">
+          {providerName(p.id)}
+          {on && p.available && core !== undefined && onCore && (
+            <button
+              type="button"
+              className={`coreChip${core ? ' on' : ''}`}
+              aria-pressed={core}
+              title={
+                core
+                  ? 'Core: an answer is provisional until this source has answered. Click to make it optional.'
+                  : 'Optional: a failure or a timeout never makes an answer provisional. Click to make it core.'
+              }
+              onClick={(e) => {
+                e.preventDefault();
+                onCore(!core);
+              }}
+            >
+              {core ? 'Core' : 'Optional'}
+            </button>
+          )}
+        </span>
+        {!p.available ? (
+          <small>Unavailable · {shortReason(p.reason)}</small>
+        ) : (
+          <small>{note ? `${languages} · ${note}` : languages}</small>
+        )}
         {failing && p.last && (
           <span className="pstatus failing" title={p.last.error}>
             {p.last.status === 'timeout' ? 'Timing out' : 'Failing'} · {relativeTime(p.last.at)}
           </span>
         )}
-        {on && p.available && core !== undefined && onCore && (
-          <button
-            type="button"
-            className={`coreChip${core ? ' on' : ''}`}
-            aria-pressed={core}
-            title={
-              core
-                ? 'Core: an answer is provisional until this source has answered. Click to make it optional.'
-                : 'Optional: a failure or a timeout never makes an answer provisional. Click to make it core.'
-            }
-            onClick={(e) => {
-              e.preventDefault();
-              onCore(!core);
-            }}
-          >
-            {core ? 'Core' : 'Optional'}
-          </button>
-        )}
       </span>
+      {stat && p.available && (
+        <span className="pstats">
+          <span className="win" title="Answers where only this source had the preferred-language trailer">
+            {share !== null && (
+              <i className="bar">
+                <b style={{ width: `${Math.min(100, Math.round(share * 400))}%` }} />
+              </i>
+            )}
+            {winLabel(share)}
+          </span>
+          <span className="found">
+            {foundLabel(stat)}
+            {stat.failed > 0 && <em> · {stat.failed.toLocaleString('en-US')} failed</em>}
+          </span>
+          <span className="speed">{speedLabel(stat.avgMs)}</span>
+        </span>
+      )}
       <input
         type="checkbox"
         role="switch"
@@ -230,6 +273,7 @@ export function SettingsPage() {
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [overrides, setOverrides] = useState<Override[]>([]);
   const [addonStats, setAddonStats] = useState<AddonStat[]>([]);
+  const [stats, setStats] = useState<ProviderStats>();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string }>();
   const [saving, setSaving] = useState(false);
@@ -277,6 +321,15 @@ export function SettingsPage() {
       setMessage(undefined);
     }
   }, [profile?.id, profile?.settings, profile?.name]);
+
+  // The 7-day numbers per source depend on what the language supports.
+  useEffect(() => {
+    if (!draft) return;
+    api
+      .providerStats(draft.preferredLanguage)
+      .then(setStats)
+      .catch(() => undefined);
+  }, [draft?.preferredLanguage]);
 
   // Section index: highlight the section in view; honour #hash on arrival.
   useEffect(() => {
@@ -438,6 +491,8 @@ export function SettingsPage() {
       onToggle={(on) => toggleProvider(p.id, on)}
       core={isCore(p)}
       onCore={(core) => setCore(p, core)}
+      stat={stats?.providers.find((x) => x.id === p.id)}
+      preferred={stats?.uniqueWins?.preferred}
     />
   );
   const locked = profile.managed !== null;
@@ -474,6 +529,7 @@ export function SettingsPage() {
           ))}
         </aside>
         <div className="editor">
+          <ConnectSection profile={profile} onCopy={() => void copyUrl()} />
           <section id="profile">
             <h2>Profile</h2>
             <div className="profiles">
@@ -744,16 +800,18 @@ export function SettingsPage() {
             <section id="sources">
               <div className="sectionTitle">
                 <h2>Providers</h2>
-                <small>{enabledCount} enabled</small>
+                <small>
+                  {enabledCount} enabled
+                  {stats?.uniqueWins ? ` · wins over ${stats.uniqueWins.days} days` : ''}
+                </small>
               </div>
-              <h3 className="group">Core</h3>
-              {core.map(row)}
-              {packs.length > 0 && (
-                <>
-                  <h3 className="group">Packs for {languageName(base)}</h3>
-                  {packs.map(row)}
-                </>
-              )}
+              <div className="srowHead" aria-hidden="true">
+                <span>Source</span>
+                <span>Unique wins</span>
+                <span>Last 7 days</span>
+                <span>Speed</span>
+              </div>
+              {[...core, ...packs].map(row)}
               {other.length > 0 && (
                 <Fold
                   id="otherPacks"
@@ -765,11 +823,27 @@ export function SettingsPage() {
               )}
               {errors['enabledProviders'] && <small className="error">{errors['enabledProviders']}</small>}
               <small className="note">
+                Core sources decide when an answer is final. Unique wins: titles where only this source had
+                the preferred-language trailer. “Films only” sources are skipped for series.
+              </small>
+              <small className="note">
                 Status, latency and unique wins per source:{' '}
                 <Link to="/insights#sources">Insights → Sources</Link>.
               </small>
             </section>
           </Lock>
+
+          {/* Outside the lock: a dry run saves nothing, so it also works for a profile the environment manages. */}
+          <section id="dryrun" className="dryrun">
+            <h3>
+              Try these settings on a title <span className="pill new">New</span>
+            </h3>
+            <small>
+              Shows what this profile would answer with the settings above, before you save. Uses the index
+              only, no upstream requests.
+            </small>
+            <TitleTester profileId={profile.id} settings={draft} button="Preview answer" />
+          </section>
 
           <Fold
             id="advanced"

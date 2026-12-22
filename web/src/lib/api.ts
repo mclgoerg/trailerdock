@@ -1,5 +1,8 @@
+import type { ProviderStats } from './providers';
 import type {
   AddonStat,
+  ConnectInfo,
+  PreviewAnswer,
   InsightsReport,
   LanguageCoverage,
   Stats,
@@ -54,6 +57,11 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 export const api = {
   session: () => call<SessionInfo>('GET', '/api/session'),
   insights: (range: '24h' | '7d' | '30d') => call<InsightsReport>('GET', `/api/insights?range=${range}`),
+  providerStats: (language: string) =>
+    call<ProviderStats>('GET', `/api/provider-stats?language=${encodeURIComponent(language)}`),
+  preview: (body: { imdbId: string; type?: 'movie' | 'series'; settings: unknown; profileId: string }) =>
+    call<PreviewAnswer>('POST', '/api/preview', body),
+  connect: () => call<ConnectInfo>('GET', '/api/connect'),
   sendTestAlert: () => call<{ alert: { state: string } }>('POST', '/api/alerts/test', {}),
   stats: (range: '24h' | '7d') => call<Stats>('GET', `/api/stats?range=${range}`),
   providers: () => call<{ providers: ProviderStatus[] }>('GET', '/api/providers').then((r) => r.providers),

@@ -302,3 +302,24 @@ export interface InsightsReport {
     detail: string;
   }[];
 }
+
+/** The dry run: what unsaved settings would answer for an indexed title (`POST /api/preview`). */
+export interface PreviewAnswer {
+  imdbId: string;
+  indexed: boolean;
+  type: 'movie' | 'series';
+  title?: string;
+  result?: string;
+  reason?: string;
+  /** Stream names in the order Odin lists them. */
+  items: string[];
+  /** Enabled sources without a stored answer for these settings. */
+  missing: string[];
+}
+
+/** Is AIOMetadata asking? (`GET /api/connect`) */
+export interface ConnectInfo {
+  lastRequestAt: number | null;
+  answers24h: number;
+  warmShare: number | null;
+}
