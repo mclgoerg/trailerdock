@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -10,7 +10,7 @@ COPY licenses ./licenses
 COPY scripts/collect-licenses.mjs ./scripts/collect-licenses.mjs
 RUN npm run build && node scripts/collect-licenses.mjs web/dist/licenses.txt
 
-FROM node:24-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
@@ -18,7 +18,7 @@ RUN npm ci --omit=dev
 # A known-good id map snapshot for a fresh install (the daily download replaces it). A local build never fails on it: without
 # the files the instance downloads the map at its first start. The release workflow sets IDMAP_REQUIRED=true, so a published
 # image always carries a verified snapshot.
-FROM node:24-alpine AS idmap
+FROM node:26-alpine AS idmap
 ARG IDMAP_BASE=https://github.com/mclgoerg/trailerdock-data/releases/latest/download
 # Change this value (e.g. the date) to fetch a newer snapshot instead of reusing the cached layer.
 ARG IDMAP_SNAPSHOT=2026-12-22
@@ -34,7 +34,7 @@ const { createHash } = require('node:crypto'); const fs = require('node:fs');\
 })().catch((e) => { console.error('id map snapshot skipped: ' + e.message); if (process.env.IDMAP_REQUIRED === 'true') process.exit(1); });\
 " || [ "$IDMAP_REQUIRED" != true ]
 
-FROM node:24-alpine
+FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=7000 DATA_DIR=/data IDMAP_BUNDLE_DIR=/app/idmap-bundle
 COPY --from=deps /app/node_modules ./node_modules
