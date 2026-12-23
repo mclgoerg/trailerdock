@@ -63,6 +63,11 @@ export function registerImpactApi(
     return state ? view(state) : notFound(reply);
   });
 
+  app.delete<{ Params: { key: string } }>('/api/settings-impact/:key', async (req, reply) => {
+    services.index?.impact.cancel(req.params.key);
+    return reply.code(204).send();
+  });
+
   app.get<{ Params: { key: string } }>('/api/settings-impact/:key/titles', async (req, reply) => {
     const state = services.index?.impact.get(req.params.key);
     if (state?.kind !== 'change' || !state.result) return notFound(reply);

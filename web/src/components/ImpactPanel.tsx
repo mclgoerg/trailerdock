@@ -5,6 +5,7 @@ import {
   detail,
   exampleLabel,
   headline,
+  mostlyUnchecked,
   progress,
   UNKNOWN_WHY,
   withTrailer,
@@ -97,19 +98,22 @@ export function ImpactPanel({
   state,
   error,
   language,
+  notes,
   onRetry,
 }: {
   state?: ImpactAnswer;
   error?: string;
   /** Name of the preferred language. */
   language: string;
+  /** Why the numbers can still move after saving. */
+  notes: string[];
   onRetry: () => void;
 }) {
   const [all, setAll] = useState(false);
   if (state?.status === 'unaffected' || (!state && !error)) return null;
   const result = state?.status === 'done' ? state.result : undefined;
   return (
-    <div className="impact" id="impact" aria-live="polite">
+    <div className="impact" id="impact">
       <h3>What this change does</h3>
       {error || state?.status === 'failed' || state?.status === 'superseded' ? (
         <>
@@ -136,14 +140,28 @@ export function ImpactPanel({
           <p className="muted">{progress(state)} You can save at any time.</p>
           <progress value={state.done} max={state.total || 1} aria-label="Titles checked" />
         </>
+      ) : result && mostlyUnchecked(result.unchecked, result.total) ? (
+        <>
+          <p className="headline">Not known yet</p>
+          <p className="muted">
+            {result.unchecked.toLocaleString('en-US')} of {result.total.toLocaleString('en-US')} titles are
+            still waiting for a source to answer. Saving works as usual.
+          </p>
+        </>
       ) : result ? (
         <>
           <p className="muted">
-            Checked against all {result.total.toLocaleString('en-US')} titles in your index
+            Checked against{' '}
+            {result.unchecked
+              ? `${(result.total - result.unchecked).toLocaleString('en-US')} of ${result.total.toLocaleString('en-US')}`
+              : `all ${result.total.toLocaleString('en-US')}`}{' '}
+            titles in your index
             {state?.status === 'done' && state.at && Date.now() - state.at > 60_000
               ? ` (${checkedAt(state.at)})`
               : ''}
             . Nothing is saved yet.
+            {result.unchecked > 0 &&
+              ` ${result.unchecked.toLocaleString('en-US')} titles not checked yet: a source has not answered for them.`}
           </p>
           <p className="headline">
             {headline(result).map((h, i) => (
@@ -154,8 +172,13 @@ export function ImpactPanel({
             ))}
           </p>
           <p className="muted">{detail(result, language)}</p>
-          <Bar label="Today" counts={result.before} total={result.total} />
-          <Bar label="After" counts={result.after} total={result.total} />
+          {notes.map((note) => (
+            <p className="muted" key={note}>
+              {note}
+            </p>
+          ))}
+          <Bar label="Today" counts={result.before} total={result.total - result.unchecked} />
+          <Bar label="After" counts={result.after} total={result.total - result.unchecked} />
           <div className="legend">
             <span className="preferred">{language}</span>
             <span className="fallback">Fallback</span>

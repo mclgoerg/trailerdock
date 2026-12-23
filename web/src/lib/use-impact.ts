@@ -19,10 +19,13 @@ function follow<A extends { status: string; key?: string }>(
   read: (key: string) => Promise<A>,
   interval: number,
   onState: (state: A | undefined, error?: string) => void,
+  cancel?: (key: string) => void,
 ): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout>;
   let failures = 0;
+  /** The pass the server is working on for us. */
+  let running: string | undefined;
   const poll = (key: string) => {
     timer = setTimeout(() => {
       read(key)
@@ -38,7 +41,11 @@ function follow<A extends { status: string; key?: string }>(
     }, interval);
   };
   const take = (state: A) => {
-    if (stopped) return;
+    running = state.status === 'running' ? state.key : undefined;
+    if (stopped) {
+      if (running) cancel?.(running);
+      return;
+    }
     failures = 0;
     onState(state);
     if (state.status === 'running' && state.key) poll(state.key);
@@ -50,6 +57,8 @@ function follow<A extends { status: string; key?: string }>(
   return () => {
     stopped = true;
     clearTimeout(timer);
+    if (running) cancel?.(running);
+    running = undefined;
   };
 }
 
@@ -69,11 +78,17 @@ export function useSettingsImpact(profileId?: string, saved?: Settings, draft?: 
         api.impactState,
         POLL_MS,
         (state, error) => setFound({ for: wanted, state, error }),
+        api.cancelImpact,
       );
     }, DEBOUNCE_MS);
-    return () => {
+    const end = () => {
       clearTimeout(timer);
       stop();
+    };
+    window.addEventListener('pagehide', end);
+    return () => {
+      window.removeEventListener('pagehide', end);
+      end();
     };
   }, [wanted, attempt]);
 

@@ -84,6 +84,21 @@ export function createIndexer(
   let lastWarmNote = 0;
   /** Counts changes of stored candidates and title overrides: what the settings-impact results are based on. */
   let revision = 0;
+  let changedTitle: ((imdbId: string, type: MediaType) => void) | undefined;
+  const changed = (imdbId: string, type: MediaType): void => {
+    revision += 1;
+    changedTitle?.(imdbId, type);
+  };
+  /** Clicks, requested refreshes and republishes under way: the settings-impact passes give way to them. */
+  let urgent = 0;
+  const urgently = async <T>(when: boolean, work: () => Promise<T>): Promise<T> => {
+    if (when) urgent += 1;
+    try {
+      return await work();
+    } finally {
+      if (when) urgent -= 1;
+    }
+  };
   /** Requested titles taken in the last moments: a warm run recognised later moves them down. */
   const recentRequested: { at: number; profileId: string; imdbId: string; type: MediaType }[] = [];
 
@@ -91,7 +106,7 @@ export function createIndexer(
   function store(imdbId: string, type: MediaType, found: WarmFound): void {
     const at = now();
     const existing = reader.candidates(imdbId, type);
-    revision += 1;
+    changed(imdbId, type);
     inTransaction(db, () => {
       for (const run of found.runs) {
         const o = run.outcome;
@@ -229,7 +244,9 @@ export function createIndexer(
    * A title a person asked for (priority 0 and 1) also gets the bot-protected sources and the fallback portals; seeds,
    * catalogue traffic, refreshes and backfill never touch them.
    */
-  async function index(item: IndexItem): Promise<IndexOutcome> {
+  const index = (item: IndexItem): Promise<IndexOutcome> =>
+    urgently(isRequested(item.priority), () => indexTitle(item));
+  async function indexTitle(item: IndexItem): Promise<IndexOutcome> {
     let found: WarmFound | undefined;
     const requested = isRequested(item.priority);
     const outcome = await resolver.warm(item, {
@@ -271,7 +288,8 @@ export function createIndexer(
   }
 
   /** Republishes every answer of a profile whose settings fingerprint is out of date (local selection only). */
-  async function republishProfile(profileId: string): Promise<number> {
+  const republishProfile = (profileId: string): Promise<number> => urgently(true, () => republish(profileId));
+  async function republish(profileId: string): Promise<number> {
     const profile = profiles.get(profileId);
     if (!profile) return 0;
     const print = fingerprint(profile.settings, publicUrl);
@@ -294,7 +312,7 @@ export function createIndexer(
    * request). Providers that were never fetched are not a reason to fetch now: the title goes to the work list instead.
    */
   function republishTitle(profileId: string, imdbId: string, type: MediaType): void {
-    revision += 1;
+    changed(imdbId, type);
     if (publish(profileId, imdbId, type, { record: 'none' }) !== 'needs-fetch') return;
     // Providers never fetched: the override still applies to what is stored now (the answer is provisional), and the fetch
     // waits in the work list at the lowest priority. A person's override is no reason to ask upstream sooner.
@@ -353,6 +371,8 @@ export function createIndexer(
     for (const note of batch) {
       const profile = profiles.get(note.profileId);
       if (!profile) continue;
+      // A title nobody had asked for is new in the index.
+      if (note.kind === 'miss') changed(note.imdbId, note.type);
       if (note.kind === 'miss' || note.kind === 'stale') {
         const priority =
           note.kind === 'miss'
@@ -439,6 +459,10 @@ export function createIndexer(
     onNotes,
     feedWatch,
     revision: () => revision,
+    busy: () => urgent > 0,
+    onChange: (listener: (imdbId: string, type: MediaType) => void): void => {
+      changedTitle = listener;
+    },
     reader,
     writer,
   };

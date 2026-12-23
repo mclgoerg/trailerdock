@@ -18,6 +18,7 @@ export interface ImpactTitle {
 
 export interface ChangeCounts {
   total: number;
+  unchecked: number;
   before: Record<ImpactBucket, number>;
   after: Record<ImpactBucket, number>;
   kinds: Record<ImpactKind, number>;
@@ -28,6 +29,8 @@ export interface ChangeCounts {
 export interface SourceEffect {
   without: number;
   toFallback: number;
+  unchecked: number;
+  asked: boolean;
 }
 
 export interface PassState<R> {
@@ -100,11 +103,28 @@ export function exampleLabel(t: ImpactTitle): string {
   return t.firstChanged ? 'another first trailer' : 'other trailers further down';
 }
 
-/** The two lines of the "If turned off" cell. */
-export function sourceCell(e: SourceEffect): [string, string] {
+/** Nothing is said when most titles could not be checked. */
+export const mostlyUnchecked = (unchecked: number, total: number): boolean => unchecked * 2 > total;
+
+/** The lines of the "If turned off" cell: without, to a fallback, not checked. */
+export function sourceCell(e: SourceEffect, total: number): [string, string, string] {
+  if (!e.asked || mostlyUnchecked(e.unchecked, total)) return ['not known yet', '', ''];
   const without = e.without ? `${titles(e.without)} without` : 'no title without';
   const fallback = e.toFallback ? `${n(e.toFallback)} to a fallback` : '';
-  return [without, fallback];
+  return [without, fallback, e.unchecked ? `${n(e.unchecked)} not checked yet` : ''];
+}
+
+/** Why the numbers of a change can still move after saving. */
+export function bounds(
+  saved: { enabledProviders: string[]; fillMissingSeasons?: boolean },
+  draft: { enabledProviders: string[]; fillMissingSeasons?: boolean },
+): string[] {
+  const out: string[] = [];
+  if (saved.enabledProviders.some((id) => !draft.enabledProviders.includes(id)))
+    out.push('Losses are at most this: sources asked only as a fallback may fill some gaps later.');
+  if (draft.fillMissingSeasons && !saved.fillMissingSeasons)
+    out.push('For series this is at least: season fill looks up more pages after saving.');
+  return out;
 }
 
 export const checkedAt = (at: number, now: number = Date.now()): string => `checked ${relativeTime(at, now)}`;
@@ -124,6 +144,8 @@ export function saveSummary(a: ImpactAnswer | undefined): { text: string; tone: 
   if (a.status === 'unknown') return [{ tone: 'plain', text: 'effect not known yet' }];
   if (a.status === 'running') return [{ tone: 'plain', text: 'checking the effect…' }];
   if (a.status !== 'done' || !a.result) return [];
+  if (mostlyUnchecked(a.result.unchecked, a.result.total))
+    return [{ tone: 'plain', text: 'effect not known yet' }];
   const { gain, lose } = a.result.kinds;
   const out: { text: string; tone: Headline['tone'] }[] = [];
   if (gain) out.push({ tone: 'gain', text: `+${titles(gain)} with a trailer` });

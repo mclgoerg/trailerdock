@@ -71,6 +71,14 @@ export const api = {
     call<PreviewAnswer>('POST', '/api/preview', body),
   settingsImpact: (profileId: string, settings: unknown) =>
     call<ImpactAnswer>('POST', '/api/settings-impact', { profileId, settings }),
+  /** Also sent while the page is being left. */
+  cancelImpact: (key: string) =>
+    void fetch(`/api/settings-impact/${key}`, {
+      method: 'DELETE',
+      headers: { 'X-TrailerDock': '1' },
+      credentials: 'same-origin',
+      keepalive: true,
+    }).catch(() => undefined),
   impactState: <A = ImpactAnswer>(key: string) => call<A>('GET', `/api/settings-impact/${key}`),
   impactTitles: (key: string, offset: number) =>
     call<{ total: number; items: ImpactTitle[] }>(

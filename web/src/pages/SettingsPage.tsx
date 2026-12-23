@@ -26,6 +26,7 @@ import { ConnectSection } from '../components/ConnectSection';
 import { TitleTester } from '../components/TitleTester';
 import { foundLabel, speedLabel, typesNote, type ProviderStat, type ProviderStats } from '../lib/providers';
 import {
+  bounds,
   changeCount,
   checkedAt,
   saveSummary,
@@ -66,6 +67,7 @@ function ProviderRow({
   onCore,
   stat,
   off,
+  total,
 }: {
   p: ProviderStatus;
   on: boolean;
@@ -76,6 +78,8 @@ function ProviderRow({
   stat?: ProviderStat;
   /** What turning this source off would do; `off` when it is off now, absent while not counted. */
   off?: SourceEffect | 'off';
+  /** Titles the "If turned off" numbers were counted over. */
+  total?: number;
 }) {
   const failing = p.available && (p.last?.status === 'failed' || p.last?.status === 'timeout');
   const note = stat ? typesNote(stat.types) : '';
@@ -117,7 +121,7 @@ function ProviderRow({
       </span>
       {stat && p.available && (
         <span className="pstats">
-          <OffCell off={off} />
+          <OffCell off={off} total={total} />
           <span className="found">
             {foundLabel(stat)}
             {stat.failed > 0 && <em> · {stat.failed.toLocaleString('en-US')} failed</em>}
@@ -137,7 +141,7 @@ function ProviderRow({
   );
 }
 
-function OffCell({ off }: { off?: SourceEffect | 'off' }) {
+function OffCell({ off, total = 0 }: { off?: SourceEffect | 'off'; total?: number }) {
   const title = 'If turned off: titles left without a trailer, and titles that drop to a fallback language';
   if (!off || off === 'off')
     return (
@@ -145,11 +149,12 @@ function OffCell({ off }: { off?: SourceEffect | 'off' }) {
         {off ? 'off' : '–'}
       </span>
     );
-  const [without, fallback] = sourceCell(off);
+  const [without, fallback, unchecked] = sourceCell(off, total);
   return (
     <span className="win" title={title}>
       <span className={off.without >= BIG_LOSS ? 'big' : ''}>{without}</span>
       {fallback && <span>{fallback}</span>}
+      {unchecked && <span>{unchecked}</span>}
     </span>
   );
 }
@@ -521,6 +526,7 @@ export function SettingsPage() {
       off={
         profile.settings.enabledProviders.includes(p.id) ? turnedOff?.result?.sources[p.id] : ('off' as const)
       }
+      total={turnedOff?.result?.total}
     />
   );
   const locked = profile.managed !== null;
@@ -846,6 +852,7 @@ export function SettingsPage() {
                 state={impact.state}
                 error={impact.error}
                 language={languageName(base)}
+                notes={bounds(profile.settings, draft)}
                 onRetry={impact.retry}
               />
             </section>
@@ -878,7 +885,8 @@ export function SettingsPage() {
               <small className="note">
                 Core sources decide when an answer is final. “If turned off”: titles that would have no
                 trailer, and titles that would drop from the preferred to a fallback language, with the saved
-                settings and what the sources answered so far. “Films only” sources are skipped for series.
+                settings and what the sources answered so far (at most this: fallback sources may fill gaps
+                later). “Films only” sources are skipped for series.
               </small>
               <small className="note">
                 Status, latency and unique wins per source:{' '}

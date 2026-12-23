@@ -1,14 +1,15 @@
 import { createHash } from 'node:crypto';
 import { describeItem } from './addon/output.js';
 import type { Db } from './db/index.js';
-import { createIndexReader, type TitleRow } from './indexer/store.js';
+import { runsFor } from './indexer/runs.js';
+import { createIndexReader, type CandidateRow, type TitleRow } from './indexer/store.js';
 import { buildFromStored } from './preview.js';
 import type { Registry } from './providers/index.js';
 import type { MediaType } from './providers/types.js';
 import { wantedLanguages } from './resolve.js';
 import { baseLanguage } from './selection/language.js';
 import type { Settings } from './settings/schema.js';
-import { createTitleOverrides } from './title-overrides.js';
+import { createTitleOverrides, overridesHash } from './title-overrides.js';
 
 /**
  * "What would saving this do?": the stored candidates of every indexed title, selected with the saved and with the unsaved settings.
@@ -40,6 +41,8 @@ export interface ImpactTitle {
 
 export interface ChangeResult {
   total: number;
+  /** Titles left out of every number: a source they need has not answered for them, so saving does not rebuild them yet. */
+  unchecked: number;
   before: Buckets;
   after: Buckets;
   kinds: Record<ChangeKind, number>;
@@ -52,6 +55,10 @@ export interface SourceEffect {
   without: number;
   /** Titles that would drop from the preferred to another language. */
   toFallback: number;
+  /** Titles this source was not asked for, or where an unasked source decides what turning it off would do. */
+  unchecked: number;
+  /** False when no title has an answer of this source at all. */
+  asked: boolean;
 }
 
 export interface SourcesResult {
@@ -131,14 +138,15 @@ export function unknownEffect(
   return undefined;
 }
 
-const TITLE_PAGE = 100;
+/** Work between two turns of the event loop; shorter while a person's click or a republish is running. */
 const SLICE_MS = 10;
-const PAUSE_MS = 8;
-const MAX_PAUSE_MS = 200;
+const BUSY_SLICE_MS = 5;
 const PROGRESS_MS = 400;
 /** A finished result is reused this long even though the index has moved on; unchanged index: as long as it is kept. */
 const MAX_AGE_MS: Record<ImpactKind, number> = { change: 10 * 60_000, sources: 60 * 60_000 };
 const MAX_KEPT = 6;
+/** Baselines (one per profile and saved settings) kept in memory, a few MB each for 13,000 titles. */
+const MAX_BASELINES = 2;
 
 class Superseded extends Error {}
 
@@ -148,6 +156,10 @@ export interface ImpactRunnerDeps {
   send: (state: ImpactState) => void;
   /** Changes whenever stored candidates or a title's overrides do. */
   revision: () => number;
+  /** A click or a republish is running: the passes take smaller slices. */
+  busy?: () => boolean;
+  /** Selects every title again instead of only those a change can affect (to check that both agree). */
+  full?: boolean;
   log?: (line: string) => void;
   now?: () => number;
 }
@@ -164,11 +176,86 @@ const bucketOf = (b: Built | undefined): Bucket =>
         : 'fallback';
 
 /** What a client would show, without the URLs: order, names, sources, languages, qualities. */
-const signature = (b: Built | undefined): string =>
-  JSON.stringify(b?.items.map((i) => [i.title, i.description, i.thumbnail]) ?? []);
+const signature = (items: Built['items']): string =>
+  items.length
+    ? createHash('sha1')
+        .update(JSON.stringify(items.map((i) => [i.title, i.description, i.thumbnail])))
+        .digest('base64')
+        .slice(0, 16)
+    : '';
 
 const code = (b: Built | undefined, preferred: string): string =>
   !b?.items.length ? 'none' : (describeItem(b.items[0]!).language ?? baseLanguage(preferred).toUpperCase());
+
+/** A title as the saved settings have it: all a pass needs to know without reading its candidates again. */
+interface Entry {
+  imdbId: string;
+  type: MediaType;
+  bucket: Bucket;
+  trailers: number;
+  code: string;
+  sig: string;
+  firstSig: string;
+  /** Sources with a stored answer, those of them with a candidate, and enabled sources never asked. */
+  rows: readonly string[];
+  found: readonly string[];
+  missing: readonly string[];
+  /** A person pinned, hid, allowed or marked something: the title is selected again for every change. */
+  own: boolean;
+}
+
+interface Baseline {
+  profileId: string;
+  settings: Settings;
+  entries: Entry[];
+  at: Map<string, number>;
+  cursor: [string, string];
+  complete: boolean;
+  /** Titles whose candidates or overrides changed since their entry was made. */
+  dirty: Set<string>;
+}
+
+interface Loaded {
+  info: TitleRow;
+  rows: CandidateRow[];
+  build: (settings: Settings) => Built | undefined;
+  own: boolean;
+}
+
+/**
+ * The titles a change can affect. Only the last resort, sources turned off and lower limits say which; anything else is all
+ * of them. A combination is the union.
+ */
+export function affectedBy(
+  saved: Settings,
+  draft: Settings,
+): (e: Pick<Entry, 'type' | 'bucket' | 'trailers' | 'found' | 'own'>) => boolean {
+  const narrow: (keyof Settings)[] = [
+    'unknownLanguageLastResort',
+    'enabledProviders',
+    'maxTrailers',
+    'maxTrailersSeries',
+  ];
+  const rest = (s: Settings) =>
+    JSON.stringify(
+      relevant({ ...s, ...(Object.fromEntries(narrow.map((k) => [k, saved[k]])) as Partial<Settings>) }),
+    );
+  const removed = saved.enabledProviders.filter((id) => !draft.enabledProviders.includes(id));
+  const added = draft.enabledProviders.some((id) => !saved.enabledProviders.includes(id));
+  if (
+    rest(saved) !== rest(draft) ||
+    added ||
+    draft.maxTrailers > saved.maxTrailers ||
+    draft.maxTrailersSeries > saved.maxTrailersSeries
+  )
+    return () => true;
+  const lastResort = draft.unknownLanguageLastResort !== saved.unknownLanguageLastResort;
+  return (e) =>
+    e.own ||
+    (lastResort && (draft.unknownLanguageLastResort ? e.trailers === 0 : e.bucket === 'unknown')) ||
+    e.found.some((id) => removed.includes(id)) ||
+    e.trailers > (e.type === 'series' ? draft.maxTrailersSeries : draft.maxTrailers);
+}
 
 export function createImpactRunner(deps: ImpactRunnerDeps) {
   const { db, registry, send } = deps;
@@ -176,104 +263,168 @@ export function createImpactRunner(deps: ImpactRunnerDeps) {
   const reader = createIndexReader(db);
   const overrides = createTitleOverrides(db);
   const count = db.prepare('SELECT COUNT(*) AS n FROM idx_titles');
-  const page = db.prepare(
-    `SELECT imdb_id, type, title, year, poster, released, has_ids, requests FROM idx_titles
-     WHERE (imdb_id, type) > (?, ?) ORDER BY imdb_id, type LIMIT ${TITLE_PAGE}`,
+  const next = db.prepare(
+    'SELECT imdb_id, type FROM idx_titles WHERE (imdb_id, type) > (?, ?) ORDER BY imdb_id, type LIMIT 1',
   );
   const kept = new Map<string, { state: ImpactState; revision: number }>();
+  const baselines = new Map<string, Baseline>();
   /** Keys that are running or waiting for their turn. */
   const pending = new Map<string, ImpactState>();
-  /** The one change pass; a newer edit takes its place. */
-  let change: { key: string; done: Promise<void> } | undefined;
+  /** The one change pass; a newer edit takes its place, a save or a discard ends it. */
+  let change: { key: string; profileId: string; done: Promise<void> } | undefined;
   /** Source passes run one after the other and stand still while a change pass runs. */
   let sources: Promise<void> = Promise.resolve();
   /** The newest source pass per profile: after a save, the one for the old settings stops. */
   const newest = new Map<string, string>();
+  /** One list per combination of sources, shared by all entries. */
+  const lists = new Map<string, readonly string[]>();
   let stopped = false;
 
-  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const list = (ids: string[]): readonly string[] => {
+    const key = ids.sort().join(',');
+    let found = lists.get(key);
+    if (!found) lists.set(key, (found = [...ids]));
+    return found;
+  };
 
-  /** Works for `SLICE_MS`, then pauses; a late wake-up means the thread has other work, and the pause grows. */
+  /** Works for a slice, then lets everything that waits have its turn. */
   function slicer(superseded: () => boolean, waitFor?: () => Promise<void> | undefined) {
     let started = performance.now();
     return async () => {
-      if (performance.now() - started < SLICE_MS) return;
-      const asleep = performance.now();
-      await sleep(PAUSE_MS);
-      const lag = performance.now() - asleep - PAUSE_MS;
-      if (lag > PAUSE_MS) await sleep(Math.min(MAX_PAUSE_MS, lag * 4));
+      if (performance.now() - started < (deps.busy?.() ? BUSY_SLICE_MS : SLICE_MS)) return;
+      await new Promise<void>((resolve) => setImmediate(resolve));
       await waitFor?.();
       if (superseded()) throw new Superseded();
       started = performance.now();
     };
   }
 
-  async function eachTitle(
-    state: ImpactState,
+  function load(profileId: string, imdbId: string, type: MediaType): Loaded | undefined {
+    const info = reader.title(imdbId, type);
+    if (!info) return undefined;
+    const rows = reader.candidates(imdbId, type);
+    const own = overrides.get(profileId, imdbId, type);
+    const t = now();
+    return {
+      info,
+      rows,
+      own: overridesHash(own) !== '',
+      build: (settings) =>
+        rows.length
+          ? buildFromStored({ settings, imdbId, type, rows, info, registry, overrides: own, now: t }).built
+          : undefined,
+    };
+  }
+
+  function entryOf(base: Baseline, l: Loaded): Entry {
+    const { imdbId, type } = l.info;
+    const built = l.build(base.settings);
+    return {
+      imdbId,
+      type,
+      bucket: bucketOf(built),
+      trailers: built?.items.length ?? 0,
+      code: code(built, base.settings.preferredLanguage),
+      sig: signature(built?.items ?? []),
+      firstSig: signature(built?.items.slice(0, 1) ?? []),
+      rows: list([...new Set(l.rows.map((r) => r.providerId))]),
+      found: list([...new Set(l.rows.filter((r) => r.outcome.candidates.length).map((r) => r.providerId))]),
+      missing: list(runsFor(base.settings, type, l.rows, registry).missing),
+      own: l.own,
+    };
+  }
+
+  function baselineFor(profileId: string, settings: Settings): Baseline {
+    const key = impactKey('sources', profileId, settings);
+    const base = baselines.get(key) ?? {
+      profileId,
+      settings,
+      entries: [],
+      at: new Map<string, number>(),
+      cursor: ['', ''] as [string, string],
+      complete: false,
+      dirty: new Set<string>(),
+    };
+    baselines.delete(key);
+    baselines.set(key, base);
+    for (const old of baselines.keys()) {
+      if (baselines.size <= MAX_BASELINES) break;
+      baselines.delete(old);
+    }
+    return base;
+  }
+
+  /**
+   * Visits every title of a baseline, making the entries that do not exist yet and remaking the ones that changed. Two passes
+   * may share one baseline: each step takes at most one title, so either can carry on where the other stopped.
+   */
+  async function walk(
+    base: Baseline,
     yieldIfDue: () => Promise<void>,
-    visit: (info: TitleRow) => void,
-  ): Promise<number> {
-    state.total = Number((count.get() as { n: number }).n);
-    state.done = 0;
-    let after: [string, string] = ['', ''];
-    let told = now();
-    for (;;) {
-      const rows = page.all(...after) as {
-        imdb_id: string;
-        type: MediaType;
-        title: string | null;
-        year: string | null;
-        poster: string | null;
-        released: string | null;
-        has_ids: number;
-        requests: number;
-      }[];
-      if (!rows.length) return state.done;
-      for (const r of rows) {
-        visit({
-          imdbId: r.imdb_id,
-          type: r.type,
-          title: r.title ?? undefined,
-          year: r.year ?? undefined,
-          poster: r.poster ?? undefined,
-          released: r.released ?? undefined,
-          hasIds: !!r.has_ids,
-          requests: Number(r.requests),
-          indexedAt: 0,
-          lastRequested: 0,
-        });
-        state.done += 1;
-        if (now() - told >= PROGRESS_MS) {
-          told = now();
-          state.total = Math.max(state.total, state.done);
-          send({ ...state });
+    step: () => void,
+    visit: (e: Entry, load: () => Loaded) => void,
+  ): Promise<void> {
+    const read = (imdbId: string, type: MediaType) => load(base.profileId, imdbId, type);
+    const put = (key: string, l: Loaded): Entry => {
+      const entry = entryOf(base, l);
+      const i = base.at.get(key) ?? base.entries.length;
+      base.at.set(key, i);
+      base.entries[i] = entry;
+      base.dirty.delete(key);
+      return entry;
+    };
+    for (let i = 0; ;) {
+      let entry = base.entries[i];
+      let loaded: Loaded | undefined;
+      if (entry) {
+        const key = `${entry.type}:${entry.imdbId}`;
+        if (base.dirty.has(key)) {
+          loaded = read(entry.imdbId, entry.type);
+          if (loaded) entry = put(key, loaded);
         }
-        await yieldIfDue();
+      } else if (!base.complete) {
+        const row = next.get(...base.cursor) as { imdb_id: string; type: MediaType } | undefined;
+        if (!row) {
+          base.complete = true;
+          continue;
+        }
+        base.cursor = [row.imdb_id, row.type];
+        const key = `${row.type}:${row.imdb_id}`;
+        loaded = read(row.imdb_id, row.type)!;
+        entry = put(key, loaded);
+        // Already appended below as a new title: it has been visited.
+        if (base.at.get(key)! < i) continue;
+      } else {
+        // Titles that are new since the baseline was filled.
+        const key = [...base.dirty].find((k) => !base.at.has(k));
+        if (!key) return;
+        const [type, imdbId] = key.split(':') as [MediaType, string];
+        loaded = read(imdbId, type);
+        if (!loaded) {
+          base.dirty.delete(key);
+          continue;
+        }
+        entry = put(key, loaded);
       }
-      const last = rows.at(-1)!;
-      after = [last.imdb_id, last.type];
+      const known = entry;
+      visit(known, () => loaded ?? read(known.imdbId, known.type)!);
+      i += 1;
+      step();
+      await yieldIfDue();
     }
   }
 
-  function builder(profileId: string, info: TitleRow) {
-    const rows = reader.candidates(info.imdbId, info.type);
-    const own = rows.length ? overrides.get(profileId, info.imdbId, info.type) : undefined;
-    const t = now();
-    return {
-      rows,
-      build: (settings: Settings): Built | undefined =>
-        rows.length
-          ? buildFromStored({
-              settings,
-              imdbId: info.imdbId,
-              type: info.type,
-              rows,
-              info,
-              registry,
-              overrides: own,
-              now: t,
-            }).built
-          : undefined,
+  /** Counts visited titles and reports them now and then. A change pass reports no result while it runs. */
+  function progress(state: ImpactState, rounds: number) {
+    state.total = Number((count.get() as { n: number }).n) * rounds;
+    state.done = 0;
+    let told = now();
+    return () => {
+      state.done += 1;
+      if (now() - told < PROGRESS_MS) return;
+      told = now();
+      state.total = Math.max(state.total, state.done);
+      send({ ...state });
     };
   }
 
@@ -282,23 +433,35 @@ export function createImpactRunner(deps: ImpactRunnerDeps) {
     state: ImpactState,
     yieldIfDue: () => Promise<void>,
   ): Promise<ChangeResult> {
+    const { saved, draft } = job;
     const empty = (): Buckets => ({ preferred: 0, fallback: 0, unknown: 0, none: 0 });
     const result: ChangeResult = {
       total: 0,
+      unchecked: 0,
       before: empty(),
       after: empty(),
       kinds: { gain: 0, lose: 0, drop: 0, rise: 0, other: 0 },
       titles: [],
     };
-    result.total = await eachTitle(state, yieldIfDue, (info) => {
-      const { build } = builder(job.profileId, info);
-      const a = build(job.saved);
-      const b = build(job.draft);
-      const from = bucketOf(a);
-      const to = bucketOf(b);
+    const affected = deps.full ? () => true : affectedBy(saved, draft);
+    await walk(baselineFor(job.profileId, saved), yieldIfDue, progress(state, 1), (e, loadTitle) => {
+      result.total += 1;
+      // Without an answer of every source there is nothing to compare with.
+      if (e.missing.length) {
+        result.unchecked += 1;
+        return;
+      }
+      const from = e.bucket;
       result.before[from] += 1;
+      if (!affected(e)) {
+        result.after[from] += 1;
+        return;
+      }
+      const l = loadTitle();
+      const b = l.build(draft);
+      const to = bucketOf(b);
       result.after[to] += 1;
-      if (signature(a) === signature(b)) return;
+      if (signature(b?.items ?? []) === e.sig) return;
       const kind: ChangeKind =
         from === 'none'
           ? 'gain'
@@ -311,23 +474,23 @@ export function createImpactRunner(deps: ImpactRunnerDeps) {
                 : 'other';
       result.kinds[kind] += 1;
       result.titles.push({
-        imdbId: info.imdbId,
-        type: info.type,
-        title: info.title ?? info.imdbId,
-        ...(info.poster ? { poster: info.poster } : {}),
-        requests: info.requests,
+        imdbId: e.imdbId,
+        type: e.type,
+        title: l.info.title ?? e.imdbId,
+        ...(l.info.poster ? { poster: l.info.poster } : {}),
+        requests: l.info.requests,
         kind,
-        from: code(a, job.saved.preferredLanguage),
-        to: code(b, job.draft.preferredLanguage),
-        fromTrailers: a?.items.length ?? 0,
+        from: e.code,
+        to: code(b, draft.preferredLanguage),
+        fromTrailers: e.trailers,
         toTrailers: b?.items.length ?? 0,
-        firstChanged:
-          signature(a && { ...a, items: a.items.slice(0, 1) }) !==
-          signature(b && { ...b, items: b.items.slice(0, 1) }),
+        firstChanged: signature(b?.items.slice(0, 1) ?? []) !== e.firstSig,
       });
     });
     const order: Record<ChangeKind, number> = { lose: 0, drop: 1, gain: 2, rise: 3, other: 4 };
-    result.titles.sort((a, b) => order[a.kind] - order[b.kind] || b.requests - a.requests);
+    result.titles.sort(
+      (a, b) => order[a.kind] - order[b.kind] || b.requests - a.requests || a.imdbId.localeCompare(b.imdbId),
+    );
     return result;
   }
 
@@ -346,19 +509,34 @@ export function createImpactRunner(deps: ImpactRunnerDeps) {
         { ...saved, enabledProviders: saved.enabledProviders.filter((id) => id !== p.id) },
       ]),
     );
-    const sources = Object.fromEntries(enabled.map((p) => [p.id, { without: 0, toFallback: 0 }]));
-    const total = await eachTitle(state, yieldIfDue, (info) => {
-      const { rows, build } = builder(job.profileId, info);
-      const found = new Set(rows.filter((r) => r.outcome.candidates.length).map((r) => r.providerId));
-      if (!found.size) return;
-      const base = bucketOf(build(saved));
-      if (base === 'none') return;
-      // A source without a candidate for this title changes nothing when it goes: no need to select again.
+    const sources: Record<string, SourceEffect> = Object.fromEntries(
+      enabled.map((p) => [p.id, { without: 0, toFallback: 0, unchecked: 0, asked: false }]),
+    );
+    const base = baselineFor(job.profileId, saved);
+    const step = progress(state, 2);
+    // The baseline first: an edit made while the sources are counted then finds it complete.
+    await walk(base, yieldIfDue, step, () => {});
+    let total = 0;
+    await walk(base, yieldIfDue, step, (e, loadTitle) => {
+      total += 1;
+      let l: Loaded | undefined;
       for (const [id, settings] of without) {
-        if (!found.has(id)) continue;
-        const next = bucketOf(build(settings));
-        if (next === 'none') sources[id]!.without += 1;
-        else if (base === 'preferred' && next !== 'preferred') sources[id]!.toFallback += 1;
+        const effect = sources[id]!;
+        if (e.rows.includes(id)) effect.asked = true;
+        if (e.missing.includes(id)) {
+          effect.unchecked += 1;
+          continue;
+        }
+        // A source without a candidate for this title changes nothing when it goes: no need to select again.
+        if (e.bucket === 'none' || !e.found.includes(id)) continue;
+        const after = bucketOf((l ??= loadTitle()).build(settings));
+        const loses = after === 'none';
+        const drops = !loses && e.bucket === 'preferred' && after !== 'preferred';
+        if (!loses && !drops) continue;
+        // Another source that has not answered yet may have what would be lost.
+        if (e.missing.length) effect.unchecked += 1;
+        else if (loses) effect.without += 1;
+        else effect.toFallback += 1;
       }
     });
     return { total, sources };
@@ -430,12 +608,13 @@ export function createImpactRunner(deps: ImpactRunnerDeps) {
         status: 'running',
         done: 0,
         total: 0,
-        ...(old ? { at: old.state.at, result: old.state.result } : {}),
+        // Only the source column keeps showing old numbers while it counts again.
+        ...(old && job.kind === 'sources' ? { at: old.state.at, result: old.state.result } : {}),
       };
       pending.set(job.key, state);
       send({ ...state });
       if (job.kind === 'change') {
-        const mine = { key: job.key, done: Promise.resolve() };
+        const mine = { key: job.key, profileId: job.profileId, done: Promise.resolve() };
         change = mine;
         mine.done = execute(job, state, () => stopped || change !== mine).finally(() => {
           if (change === mine) change = undefined;
@@ -450,6 +629,18 @@ export function createImpactRunner(deps: ImpactRunnerDeps) {
           ),
         );
       }
+    },
+    /** The edit is gone (discarded, left): its pass ends at the next slice. */
+    cancel(key: string): void {
+      if (change?.key === key) change = undefined;
+    },
+    /** A profile was saved: a pass for one of its edits is of no use any more. */
+    cancelProfile(profileId: string): void {
+      if (change?.profileId === profileId) change = undefined;
+    },
+    /** A title's candidates or overrides changed: the baselines make its entry again. */
+    touch(imdbId: string, type: MediaType): void {
+      for (const base of baselines.values()) base.dirty.add(`${type}:${imdbId}`);
     },
     stop(): void {
       stopped = true;

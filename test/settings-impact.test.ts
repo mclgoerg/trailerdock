@@ -1,10 +1,16 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { unknownEffect, affectsTrailers } from '../src/impact.js';
+import { affectsTrailers, createImpactRunner, unknownEffect, type ChangeResult } from '../src/impact.js';
+import { startIndexClient } from '../src/indexer/client.js';
+import { candidateKey } from '../src/selection/curation.js';
 import { buildRegistry } from '../src/providers/index.js';
 import { loadEnv } from '../src/config/env.js';
 import { settingsSchema, type Settings } from '../src/settings/schema.js';
 import type { Candidate } from '../src/providers/types.js';
 import {
+  bounds,
   changeCount,
   detail,
   exampleLabel,
@@ -32,14 +38,14 @@ const mp4 = (providerId: string, lang: string): Candidate => ({
 
 type World = Awaited<ReturnType<typeof t.open>>;
 
-function seed(world: World, imdbId: string, rows: [string, string, Candidate[]][]) {
+function seed(world: World, imdbId: string, rows: [string, string, Candidate[]][], type = 'movie') {
   const db = world.services.db;
   for (const [provider, languages, candidates] of rows)
     db.prepare(
       'INSERT INTO idx_candidates (imdb_id, type, provider_id, languages, outcome, at) VALUES (?, ?, ?, ?, ?, ?)',
     ).run(
       imdbId,
-      'movie',
+      type,
       provider,
       languages,
       JSON.stringify({
@@ -53,7 +59,7 @@ function seed(world: World, imdbId: string, rows: [string, string, Candidate[]][
     );
   db.prepare(
     'INSERT INTO idx_titles (imdb_id, type, title, first_seen, indexed_at) VALUES (?, ?, ?, ?, ?)',
-  ).run(imdbId, 'movie', `Title ${imdbId}`, NOW, NOW);
+  ).run(imdbId, type, `Title ${imdbId}`, NOW, NOW);
 }
 
 /** German profile with fallback: a title with a German trailer, one German only from Apple, one of unknown language. */
@@ -195,11 +201,218 @@ describe('GET /api/source-impact', () => {
     const body = await finished(url);
     expect(body.at).toBeGreaterThan(0);
     expect(body.result.sources).toEqual({
-      'apple-tv': { without: 0, toFallback: 1 },
-      webedia: { without: 0, toFallback: 0 },
+      // Title 3 is only known to Apple TV, with a trailer the last resort is off for: nothing to lose.
+      'apple-tv': { without: 0, toFallback: 1, unchecked: 0, asked: true },
+      webedia: { without: 0, toFallback: 0, unchecked: 0, asked: true },
     });
     expect((await t.api('GET', '/api/source-impact?profile=nope')).res.statusCode).toBe(404);
   });
+});
+
+describe('titles a source has not answered for', () => {
+  it('counts what is lost, and leaves a title with an unasked source out', async () => {
+    const { world, settings } = await german();
+    seed(world, 'tt0000004', [
+      ['webedia', 'de-DE', []],
+      ['apple-tv', 'de-DE,en', [mp4('apple-tv', 'de')]],
+    ]);
+    // Apple TV never asked: turning it off says nothing about this title.
+    seed(world, 'tt0000005', [['webedia', 'de-DE', [mp4('webedia', 'de')]]]);
+    const url = `/api/source-impact?profile=${world.profileId}`;
+    await t.api('GET', url);
+    const { result } = await finished(url);
+    expect(result.sources['apple-tv']).toMatchObject({ without: 1, unchecked: 1 });
+    // Webedia holds its only trailer, and Apple TV may have one too: not known either.
+    expect(result.sources.webedia).toMatchObject({ without: 0, unchecked: 1 });
+
+    const off = await check(world, { ...settings, enabledProviders: ['webedia'] });
+    expect(off.result).toMatchObject({ total: 5, unchecked: 1 });
+    expect(off.result.kinds).toMatchObject({ lose: 1, drop: 1 });
+  });
+
+  it('gives no number when no source was asked yet', async () => {
+    const world = await t.open();
+    const saved = (await t.api('GET', `/api/profiles/${world.profileId}`)).body.settings;
+    const settings = { ...saved, enabledProviders: ['apple-tv', 'webedia'], coreOverrides: {} };
+    await t.api('PUT', `/api/profiles/${world.profileId}`, { settings });
+    seed(world, 'tt0000001', []);
+    const url = `/api/source-impact?profile=${world.profileId}`;
+    await t.api('GET', url);
+    const sources = (await finished(url)).result.sources;
+    expect(sources['apple-tv']).toMatchObject({ unchecked: 1, asked: false });
+    const off = await check(world, { ...settings, enabledProviders: ['webedia'] });
+    expect(off.result).toMatchObject({ total: 1, unchecked: 1, changed: 0 });
+  });
+});
+
+describe('the fast path', () => {
+  const SERIES = 'series';
+
+  /** Titles of every shape the shortcuts can skip: films and series, several trailers, unknown language, pins and allows. */
+  async function world() {
+    const { world: w, settings } = await german();
+    const many = (provider: string, lang: string, n: number, season = false): Candidate[] =>
+      Array.from({ length: n }, (_, i) => ({
+        ...mp4(provider, lang),
+        id: `${provider}-${lang}-${i}`,
+        url: `https://cdn.example/${provider}/${lang}-${i}.mp4`,
+        title: season ? `Season ${i + 1} Trailer` : `Trailer ${i + 1}`,
+        durationSec: 60 + i * 20,
+      }));
+    for (let i = 0; i < 24; i += 1) {
+      const series = i % 3 === 0;
+      const lang = ['de', 'en', 'und'][i % 4 === 0 ? 2 : i % 2]!;
+      seed(
+        w,
+        `tt00002${String(i).padStart(2, '0')}`,
+        [
+          ['webedia', 'de-DE', i % 5 === 0 ? [] : many('webedia', lang, i % 7, series)],
+          ['apple-tv', 'de-DE,en', i % 4 === 1 ? [] : many('apple-tv', lang, (i % 3) + 1, series)],
+        ],
+        series ? SERIES : 'movie',
+      );
+    }
+    const pin = candidateKey(mp4('apple-tv', 'und'));
+    w.services.db
+      .prepare(
+        "INSERT INTO title_overrides (profile_id, imdb_id, type, candidate_key, action, created_at) VALUES (?, 'tt0000003', 'movie', ?, 'pin', ?)",
+      )
+      .run(w.profileId, pin, NOW);
+    return { w, settings };
+  }
+
+  it('selects the same, title by title, as a full pass', async () => {
+    const { w, settings } = await world();
+    const saved = settingsSchema.parse(settings);
+    const run = (full: boolean, draft: Settings) =>
+      new Promise<ChangeResult>((resolve) => {
+        const runner = createImpactRunner({
+          db: w.services.db,
+          registry: w.services.registry,
+          revision: () => 0,
+          full,
+          send: (s) => s.status === 'done' && resolve(s.result as ChangeResult),
+        });
+        runner.run({ kind: 'change', key: 'k', profileId: w.profileId, saved, draft });
+      });
+    const variants: Partial<Settings>[] = [
+      { unknownLanguageLastResort: true },
+      { enabledProviders: ['webedia'] },
+      { enabledProviders: ['apple-tv'] },
+      { maxTrailers: 2 },
+      { maxTrailersSeries: 2 },
+      { maxTrailers: 2, enabledProviders: ['webedia'], unknownLanguageLastResort: true },
+      { latestSeasonFirst: true },
+      // With season fill on, as it is here.
+      { fallbackEnabled: false },
+    ];
+    for (const change of variants) {
+      const draft = { ...saved, ...change };
+      const fast = await run(false, draft);
+      expect(fast, JSON.stringify(change)).toEqual(await run(true, draft));
+      expect(fast.titles.length, JSON.stringify(change)).toBeGreaterThan(0);
+    }
+  });
+
+  it('takes a change of the index into a baseline it already has', async () => {
+    const { w, settings } = await world();
+    const saved = settingsSchema.parse(settings);
+    let revision = 0;
+    let done: (r: ChangeResult) => void;
+    const runner = createImpactRunner({
+      db: w.services.db,
+      registry: w.services.registry,
+      revision: () => revision,
+      send: (s) => s.status === 'done' && done(s.result as ChangeResult),
+    });
+    const run = (key: string) =>
+      new Promise<ChangeResult>((resolve) => {
+        done = resolve;
+        const draft = { ...saved, enabledProviders: ['webedia'] };
+        runner.run({ kind: 'change', key, profileId: w.profileId, saved, draft });
+      });
+    const before = await run('a');
+    // A new title, and an old one that lost its Apple TV trailer.
+    seed(w, 'tt0000009', [
+      ['webedia', 'de-DE', []],
+      ['apple-tv', 'de-DE,en', [mp4('apple-tv', 'de')]],
+    ]);
+    w.services.db.prepare("DELETE FROM idx_candidates WHERE imdb_id = 'tt0000001'").run();
+    runner.touch('tt0000009', 'movie');
+    runner.touch('tt0000001', 'movie');
+    revision += 1;
+    const after = await run('b');
+    expect(after.total).toBe(before.total + 1);
+    expect(after.unchecked).toBe(before.unchecked + 1);
+    expect(after.titles.map((x) => x.imdbId)).toContain('tt0000009');
+  });
+
+  it('stops a pass that is cancelled', async () => {
+    const { w, settings } = await world();
+    const saved = settingsSchema.parse(settings);
+    for (let i = 0; i < 600; i += 1) seed(w, `tt0001${i}`, [['webedia', 'de-DE', [mp4('webedia', 'de')]]]);
+    const status = await new Promise<string>((resolve) => {
+      const runner = createImpactRunner({
+        db: w.services.db,
+        registry: w.services.registry,
+        revision: () => 0,
+        send: (s) => s.status !== 'running' && resolve(s.status),
+      });
+      const draft = { ...saved, latestSeasonFirst: true };
+      runner.run({ kind: 'change', key: 'k', profileId: w.profileId, saved, draft });
+      runner.cancel('k');
+    });
+    expect(status).toBe('superseded');
+    expect((await t.api('DELETE', '/api/settings-impact/0000000000000000')).res.statusCode).toBe(204);
+  });
+});
+
+describe('an indexer thread that restarts', () => {
+  it('gets the unfinished check again, and the one asked for while it was away', async () => {
+    const world = await t.open();
+    const dir = mkdtempSync(join(tmpdir(), 'td-impact-'));
+    const file = join(dir, 'worker.mjs');
+    // Ends on its first job, once; the next life answers.
+    writeFileSync(
+      file,
+      `import { existsSync, writeFileSync } from 'node:fs';
+       import { parentPort, workerData } from 'node:worker_threads';
+       parentPort.on('message', (msg) => {
+         if (msg.t === 'stop') process.exit(0);
+         if (msg.t !== 'impact') return;
+         if (!existsSync(workerData.env.MARK)) { writeFileSync(workerData.env.MARK, ''); process.exit(1); }
+         const { key, kind } = msg.job;
+         parentPort.postMessage({ t: 'impact', state: { key, kind, status: 'done', done: 1, total: 1 } });
+       });
+       parentPort.postMessage({ t: 'ready' });`,
+    );
+    const lines: string[] = [];
+    const client = startIndexClient(
+      { ...world.services, env: { ...world.services.env, INDEX_INLINE: false } },
+      { log: (l) => lines.push(l), warmRun: () => false, worker: { file, env: { MARK: join(dir, 'x') } } },
+    );
+    const settings = settingsSchema.parse({});
+    const job = (key: string) =>
+      ({ kind: 'sources', key, profileId: world.profileId, saved: settings }) as const;
+    try {
+      client.impact.start(job('first'));
+      await vi.waitFor(() => expect(lines.join('\n')).toContain('indexer thread exited'), {
+        timeout: 10_000,
+        interval: 20,
+      });
+      expect(client.impact.start(job('second')).status).toBe('running');
+      await vi.waitFor(
+        () => {
+          expect(client.impact.get('first')?.status).toBe('done');
+          expect(client.impact.get('second')?.status).toBe('done');
+        },
+        { timeout: 15_000, interval: 50 },
+      );
+    } finally {
+      await client.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 describe('what can be answered from stored candidates', () => {
@@ -257,8 +470,19 @@ describe('panel wording', () => {
     const item = { from: 'DE', to: 'DE', fromTrailers: 5, toTrailers: 3, firstChanged: false } as ImpactTitle;
     expect(exampleLabel(item)).toBe('5 → 3 trailers');
     expect(exampleLabel({ ...item, from: 'none', to: '??' })).toBe('none → ??');
-    expect(sourceCell({ without: 1, toFallback: 0 })).toEqual(['1 title without', '']);
-    expect(sourceCell({ without: 0, toFallback: 369 })).toEqual(['no title without', '369 to a fallback']);
+    const effect = { without: 0, toFallback: 0, unchecked: 0, asked: true };
+    expect(sourceCell({ ...effect, without: 1 }, 10)).toEqual(['1 title without', '', '']);
+    expect(sourceCell({ ...effect, toFallback: 369, unchecked: 2 }, 1000)).toEqual([
+      'no title without',
+      '369 to a fallback',
+      '2 not checked yet',
+    ]);
+    expect(sourceCell({ ...effect, unchecked: 6 }, 10)[0]).toBe('not known yet');
+    expect(sourceCell({ ...effect, asked: false }, 10)[0]).toBe('not known yet');
+    const settings = { enabledProviders: ['a', 'b'], fillMissingSeasons: false };
+    expect(bounds(settings, { ...settings, enabledProviders: ['a'] })[0]).toContain('at most');
+    expect(bounds(settings, { ...settings, fillMissingSeasons: true })[0]).toContain('at least');
+    expect(bounds(settings, settings)).toEqual([]);
     expect(withTrailer({ preferred: 5190, fallback: 3579, unknown: 0, none: 4051 }, 12820)).toBe(68);
     expect(changeCount({ a: 1, b: [1] }, { a: 2, b: [1] }, true)).toBe(2);
     expect(saveSummary({ status: 'unknown', why: 'language' })[0]!.text).toBe('effect not known yet');

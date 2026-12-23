@@ -155,9 +155,12 @@ const impact = createImpactRunner({
   db: services.db,
   registry: services.registry,
   revision: indexer.revision,
+  busy: indexer.busy,
   send: (state) => post({ t: 'impact', state }),
   log,
 });
+
+indexer.onChange(impact.touch);
 
 port.on('message', (msg: ToIndexer) => {
   if (msg.t === 'stop') {
@@ -174,7 +177,9 @@ port.on('message', (msg: ToIndexer) => {
     services.db.close();
     process.exit(0);
   }
+  if (msg.t === 'profile') impact.cancelProfile(msg.profileId);
   if (msg.t === 'impact') impact.run(msg.job);
+  else if (msg.t === 'impact-cancel') impact.cancel(msg.key);
   else handleMessage(indexer, services, msg, log);
   if (msg.t === 'notes') post({ t: 'ack' });
 });
