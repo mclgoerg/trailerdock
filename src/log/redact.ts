@@ -56,8 +56,11 @@ export function redactText(text: string): string {
   for (const secret of secrets) out = out.split(secret).join(REDACTED);
   return out
     .replace(URL_IN_TEXT, (match) => {
-      // Trailing punctuation is not part of the URL.
-      const trimmed = match.replace(/[.,;:!?]+$/, '');
+      // Trailing punctuation is not part of the URL. A loop, not a `[...]+$` regex: that one backtracks
+      // quadratically on long runs of punctuation in the middle of the text.
+      let end = match.length;
+      while (end > 0 && '.,;:!?'.includes(match[end - 1]!)) end -= 1;
+      const trimmed = match.slice(0, end);
       return redactUrl(trimmed) + match.slice(trimmed.length);
     })
     .replace(PAIR_IN_TEXT, (_m, name: string) => `${name}=${REDACTED}`)

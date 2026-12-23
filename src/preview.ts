@@ -1,0 +1,62 @@
+import { buildAnswer } from './answer.js';
+import type { NoneReason } from './insights.js';
+import type { Registry } from './providers/index.js';
+import type { MediaType } from './providers/types.js';
+import type { ResultClass } from './selection/types.js';
+import type { Settings } from './settings/schema.js';
+import { runsFor } from './indexer/runs.js';
+import type { CandidateRow, TitleRow } from './indexer/store.js';
+
+export interface Preview {
+  /** False when the index holds no stored provider answer for the title (nothing to select from). */
+  indexed: boolean;
+  type: MediaType;
+  title?: string;
+  result?: ResultClass;
+  reason?: NoneReason | '';
+  /** The stream names in the order Odin lists them. */
+  items: string[];
+  /** Enabled sources that have no stored answer for these settings: the real answer waits for the indexer. */
+  missing: string[];
+}
+
+/**
+ * "What would this profile answer?" for settings that are not saved: the normal selection over the candidates the index
+ * already holds. CPU only: no upstream request, no write, no token is stored (the URLs are placeholders and never leave).
+ */
+export function previewAnswer(input: {
+  settings: Settings;
+  imdbId: string;
+  type: MediaType;
+  rows: CandidateRow[];
+  info?: TitleRow;
+  registry: Pick<Registry, 'providers'>;
+  now: number;
+}): Preview {
+  const { settings, imdbId, type, rows, info } = input;
+  if (!rows.length) return { indexed: false, type, title: info?.title, items: [], missing: [] };
+  const { runs, missing } = runsFor(settings, type, rows, input.registry);
+  const built = buildAnswer({
+    profile: { id: 'preview', name: 'preview', settings },
+    imdbId,
+    type,
+    runs,
+    title: info?.title,
+    year: info?.year,
+    released: info?.released,
+    hasIds: info?.hasIds,
+    publicUrl: 'http://preview.invalid',
+    tokens: { compute: () => 'preview' },
+    now: input.now,
+    lean: true,
+  });
+  return {
+    indexed: true,
+    type,
+    title: info?.title,
+    result: built.result,
+    reason: built.reason,
+    items: built.items.map((i) => i.title),
+    missing,
+  };
+}

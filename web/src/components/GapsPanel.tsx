@@ -157,6 +157,7 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
                             const r = await api.resolve(
                               g.imdbId,
                               g.type === 'series' ? 'series' : 'movie',
+                              g.profileId,
                               true,
                             );
                             return `Looked up ${g.title ?? g.imdbId} again: ${

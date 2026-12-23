@@ -2,14 +2,19 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { CORE_BY_LANGUAGE, CORE_DEFAULT } from '../providers/tier.js';
 import { z, ZodError } from 'zod';
 import { retryBusy } from '../db/index.js';
+import { describeItem } from '../addon/output.js';
+import { createIndexReader } from '../indexer/store.js';
+import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
 import { createGaps } from '../gaps.js';
 import { createUniqueWins } from '../insights.js';
 import { readTimeToIndex } from '../indexer/scheduler.js';
 import { readPerf, readUpstream } from '../metrics.js';
+import { hourKey } from '../counters.js';
 import { dailyCapOf, UPSTREAM_NAMES } from '../net/upstreams.js';
 import { redactDeep } from '../log/redact.js';
 import { parseImdbId } from '../resolve.js';
+import { previewAnswer } from '../preview.js';
 import type { Services } from '../services.js';
 import { languageCoverage } from '../languages.js';
 import { defaultProvidersFor, optInProvidersFor } from '../providers/index.js';
@@ -36,6 +41,17 @@ const resolveBody = z
     type: z.enum(['movie', 'series']).default('movie'),
     profileId: z.string().regex(PROFILE_ID).optional(),
     quiet: z.boolean().optional(),
+  })
+  .strict();
+
+const previewBody = z
+  .object({
+    imdbId: z.string().trim().max(40),
+    // Absent: the type the index knows (films first).
+    type: z.enum(['movie', 'series']).optional(),
+    // The unsaved settings of the form; absent: the profile's saved settings.
+    settings: z.unknown().optional(),
+    profileId: z.string().regex(PROFILE_ID).optional(),
   })
   .strict();
 
@@ -315,6 +331,131 @@ export function registerApi(
     });
   });
 
+  /** Index counts and the newest trailers of a profile, kept for a minute: Home polls every 30 s and the scan grows with the index. */
+  const homeCache = new Map<string, { at: number; value: ReturnType<typeof computeHomeIndex> }>();
+  function homeIndex(profileId: string) {
+    const hit = homeCache.get(profileId);
+    if (hit && Date.now() - hit.at < 60_000) return hit.value;
+    const value = computeHomeIndex(profileId);
+    homeCache.set(profileId, { at: Date.now(), value });
+    return value;
+  }
+  /** `container` of a stream URL: own `/hls/<token>.m3u8` is HLS; for `/play/<token>` the stored candidate says. */
+  function containerOf(url: string, imdbId: string, type: string): 'hls' | 'mp4' | 'webm' | undefined {
+    const m = /\/(hls|play)\/([\w-]+)(?:\.m3u8)?(?:\?|$)/.exec(url);
+    if (!m) return undefined;
+    if (m[1] === 'hls') return 'hls';
+    const token = services.db
+      .prepare("SELECT payload FROM tokens WHERE id = ? AND kind = 'play'")
+      .get(m[2]!) as { payload: string } | undefined;
+    if (!token) return undefined;
+    const { providerId, candidateId } = JSON.parse(token.payload) as {
+      providerId: string;
+      candidateId: string;
+    };
+    const rows = services.db
+      .prepare('SELECT outcome FROM idx_candidates WHERE imdb_id = ? AND type = ? AND provider_id = ?')
+      .all(imdbId, type, providerId) as { outcome: string }[];
+    for (const row of rows) {
+      const found = (
+        JSON.parse(row.outcome) as { candidates?: { id: string; container?: 'hls' | 'mp4' | 'webm' }[] }
+      ).candidates?.find((c) => c.id === candidateId);
+      if (found) return found.container;
+    }
+    return undefined;
+  }
+  function computeHomeIndex(profileId: string) {
+    const { db } = services;
+    const byResult = Object.fromEntries(
+      (
+        db
+          .prepare(
+            'SELECT result, COUNT(*) AS n, SUM(trailers > 0) AS withTrailers FROM idx_answers WHERE profile_id = ? GROUP BY result',
+          )
+          .all(profileId) as { result: string; n: number; withTrailers: number }[]
+      ).map((r) => [r.result, { n: Number(r.n), withTrailers: Number(r.withTrailers) }]),
+    );
+    const stream = db.prepare(
+      'SELECT body FROM idx_answers WHERE profile_id = ? AND imdb_id = ? AND type = ?',
+    );
+    const seen = new Set<string>();
+    const newTrailers = services.trailerEvents
+      .recent(60)
+      .filter((e) => !seen.has(`${e.imdbId}/${e.type}`) && seen.add(`${e.imdbId}/${e.type}`))
+      .slice(0, 8)
+      .map((e) => {
+        const row = stream.get(profileId, e.imdbId, e.type) as { body: string } | undefined;
+        const first = row
+          ? (JSON.parse(row.body) as { items?: { title: string; url: string }[] }).items?.[0]
+          : undefined;
+        const container = first?.url ? containerOf(first.url, e.imdbId, e.type) : undefined;
+        return {
+          ts: e.ts,
+          imdbId: e.imdbId,
+          type: e.type,
+          ...(e.title ? { title: e.title } : {}),
+          kind: e.kind,
+          ...(e.provider ? { provider: e.provider } : {}),
+          ...(first?.url
+            ? { stream: { title: first.title, url: first.url, ...(container ? { container } : {}) } }
+            : {}),
+        };
+      });
+    return {
+      index: {
+        titles: Number((db.prepare('SELECT COUNT(*) AS n FROM idx_titles').get() as { n: number }).n),
+        answers: Object.values(byResult).reduce((n, r) => n + r.n, 0),
+        withTrailers: Object.values(byResult).reduce((n, r) => n + r.withTrailers, 0),
+        preferred: byResult['preferred']?.n ?? 0,
+      },
+      newTrailers,
+    };
+  }
+
+  /**
+   * Home from the index: what the index holds for one profile, the newest trailers with a stream that plays, AIOMetadata
+   * traffic and answer time of the last 24 hours, and how often each title that needed attention was asked. Small
+   * aggregates and primary-key reads only (no upstream request, no history scan beyond 24 hours).
+   */
+  app.get<{ Querystring: { profile?: string } }>('/api/home', async (req, reply) => {
+    const all = profiles.list();
+    const wanted = req.query.profile;
+    const profile = wanted ? all.find((p) => p.id === wanted) : all[0];
+    if (!profile) return reply.code(404).send({ error: wanted ? 'unknown profile' : 'no profile' });
+    const { db, insights } = services;
+    services.metrics.flush();
+    const { index, newTrailers } = homeIndex(profile.id);
+    const traffic = insights.aiometadata(24);
+    // Twenty-four hourly slots, hours without traffic as zero (the sparkline keeps its time axis).
+    const answersOf = new Map(traffic.hours.map((h) => [h.hour, h.answers]));
+    const hours = Array.from({ length: 24 }, (_, i) => {
+      const hour = hourKey(Date.now() - (23 - i) * 3600_000);
+      return { hour, answers: answersOf.get(hour) ?? 0 };
+    });
+    const { p99Ms, non200, requests } = readPerf(db, 24).meta;
+    // Requests without the preferred result of this profile in 24 h, per title: the 50 most asked.
+    const asked = (
+      db
+        .prepare(
+          "SELECT imdb_id AS imdbId, type, COUNT(*) AS n FROM requests WHERE ts >= ? AND queued = 0 AND profile_id = ? AND result != 'preferred' GROUP BY imdb_id, type ORDER BY n DESC LIMIT 50",
+        )
+        .all(Date.now() - 24 * 3600_000, profile.id) as { imdbId: string; type: string; n: number }[]
+    ).map((r) => ({ imdbId: r.imdbId, type: r.type, n: Number(r.n) }));
+    return redactDeep({
+      profile: { id: profile.id, name: profile.name, language: profile.settings.preferredLanguage },
+      profileCount: all.length,
+      index,
+      newTrailers,
+      aiometadata: {
+        answers: hours.reduce((n, h) => n + h.answers, 0),
+        hours,
+        warmShare: traffic.coldWarm.warmShare,
+      },
+      meta: { requests, p99Ms, non200 },
+      asked,
+    });
+  });
+
   /** "Send test alert": goes out through the configured transports, once, only when someone presses the button. */
   app.post('/api/alerts/test', async () => redactDeep({ alert: await services.alerts.sendTest() }));
 
@@ -537,6 +678,70 @@ export function registerApi(
     });
   }
 
+  // ---- what is served now ----
+  const indexReader = createIndexReader(services.readDb);
+
+  /**
+   * The answer the index serves for a title and profile (what AIOMetadata and Odin get), read from the serving thread's
+   * connection: no upstream request. The history keeps what was delivered at request time; this is what is served now.
+   */
+  app.get<{ Params: { type: string; imdbId: string }; Querystring: { profile?: string } }>(
+    '/api/answers/:type/:imdbId',
+    async (req, reply) => {
+      const type = req.params.type === 'movie' || req.params.type === 'series' ? req.params.type : undefined;
+      if (!type)
+        return reply
+          .code(400)
+          .send({ error: 'validation', issues: [{ path: 'type', message: 'movie or series' }] });
+      const imdbId = parseImdbId(req.params.imdbId);
+      if (!imdbId) return badId(reply);
+      const wanted = req.query.profile;
+      if (wanted !== undefined && !PROFILE_ID.test(wanted))
+        return reply.code(404).send({ error: 'not found' });
+      const profile = wanted ? profiles.get(wanted) : profiles.list()[0];
+      if (!profile) return reply.code(404).send({ error: 'not found' });
+      const row = indexReader.answer(profile.id, imdbId, type);
+      if (!row) return reply.code(404).send({ error: 'not found' });
+      const candidates = row.body.items.length
+        ? indexReader.candidates(imdbId, type).flatMap((r) => r.outcome.candidates)
+        : [];
+      return redactDeep({
+        profileId: profile.id,
+        imdbId,
+        type,
+        title: row.body.name === imdbId ? undefined : row.body.name,
+        result: row.result,
+        reason: row.reason,
+        trailers: row.trailers,
+        builtAt: row.builtAt,
+        freshUntil: row.freshUntil,
+        provisional: row.provisional,
+        /** The profile's settings as they are now (the answer may still be built with older ones). */
+        settings: {
+          preferredLanguage: profile.settings.preferredLanguage,
+          fallbackEnabled: profile.settings.fallbackEnabled,
+          fillMissingSeasons: profile.settings.fillMissingSeasons,
+          latestSeasonFirst: profile.settings.latestSeasonFirst,
+        },
+        /** False while the profile's settings changed since the answer was built (it is republished soon). */
+        current: row.fingerprint === fingerprint(profile.settings, env.PUBLIC_URL),
+        items: row.body.items.map((item, i) => ({
+          n: i + 1,
+          title: item.title,
+          description: item.description,
+          thumbnail: item.thumbnail,
+          url: item.url,
+          // `/play` redirects, so the URL alone does not say what the player gets: the stored candidate does.
+          container: candidates.find(
+            (c) =>
+              c.title && item.description?.startsWith(`${c.title} · ${c.sourceLabel ?? c.providerId} · `),
+          )?.container,
+          ...describeItem(item),
+        })),
+      });
+    },
+  );
+
   /** Lets the UI resolve an IMDb id on demand. */
   app.post('/api/resolve', async (req, reply) => {
     const body = resolveBody.parse(req.body ?? {});
@@ -547,5 +752,81 @@ export function registerApi(
     return redactDeep(
       (await resolver.resolve({ profileId, imdbId, type: body.type, quiet: body.quiet })).record,
     );
+  });
+
+  // ---- Settings: provider numbers, dry run, Connect ----
+
+  /** Per source: what it supports for a language, 7-day outcomes and speed, unique preferred wins. Small aggregates only. */
+  app.get<{ Querystring: { language?: string } }>('/api/provider-stats', async (req, reply) => {
+    const language = req.query.language ?? profiles.list()[0]?.settings.preferredLanguage ?? 'en-US';
+    if (typeof language !== 'string' || language.length > 35 || !parseTag(language))
+      return reply.code(400).send({
+        error: 'validation',
+        issues: [{ path: 'language', message: 'must be a BCP-47 tag' }],
+      });
+    const wins = uniqueWins.get();
+    const health = services.insights.providerHealth(7);
+    return {
+      days: 7,
+      uniqueWins: wins ? { days: wins.days, preferred: wins.preferred } : null,
+      providers: registry.providers
+        .filter((p) => p.kind === 'direct')
+        .map((p) => {
+          const h = health.find((x) => x.id === p.id);
+          return {
+            id: p.id,
+            // The media types the source delivers for this language (a source that supports one type is "films only" or
+            // "series only").
+            types: (['movie', 'series'] as const).filter((t) => p.supports(language, t)),
+            ok: h?.ok ?? 0,
+            empty: h?.empty ?? 0,
+            failed: (h?.failed ?? 0) + (h?.timeout ?? 0),
+            avgMs: h?.avgMs ?? null,
+            uniqueWins: wins ? (wins.byProvider[p.id] ?? 0) : null,
+          };
+        }),
+    };
+  });
+  /**
+   * Dry run: the answer the unsaved settings would give for a title, selected from the stored candidates. Works for a
+   * profile the environment manages too (it saves nothing). No upstream request, no write.
+   */
+  app.post('/api/preview', async (req, reply) => {
+    const body = previewBody.parse(req.body ?? {});
+    const imdbId = parseImdbId(body.imdbId);
+    if (!imdbId) return badId(reply);
+    const profile = profiles.get(body.profileId ?? profiles.list()[0]!.id);
+    if (!profile) return reply.code(404).send({ error: 'not found' });
+    const settings = settingsSchema.parse(body.settings ?? profile.settings);
+    assertProviders(settings.enabledProviders);
+    const types = body.type ? [body.type] : (['movie', 'series'] as const);
+    const run = (type: 'movie' | 'series') => {
+      const rows = indexReader.candidates(imdbId, type);
+      return previewAnswer({
+        settings,
+        imdbId,
+        type,
+        rows,
+        info: indexReader.title(imdbId, type),
+        registry,
+        now: Date.now(),
+      });
+    };
+    const first = run(types[0]!);
+    return { imdbId, ...(first.indexed || types.length < 2 ? first : run(types[1]!)) };
+  });
+
+  /** Is AIOMetadata asking? The last meta request, the traffic of 24 h and how much of it was answered warm. */
+  app.get('/api/connect', async () => {
+    services.metrics.flush();
+    const traffic = services.insights.aiometadata(24);
+    const last = services.readDb.prepare('SELECT MAX(last_requested) AS at FROM idx_titles').get() as {
+      at: number | null;
+    };
+    return {
+      lastRequestAt: last.at ? Number(last.at) : null,
+      answers24h: traffic.hours.reduce((n, h) => n + h.answers, 0),
+      warmShare: traffic.coldWarm.warmShare,
+    };
   });
 }

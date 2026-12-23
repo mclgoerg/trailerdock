@@ -1,10 +1,15 @@
 import type { GapsReport } from './gaps';
+import type { ProviderStats } from './providers';
+import type { HomeReport } from './home';
 import type {
   AddonStat,
+  ConnectInfo,
+  PreviewAnswer,
   InsightsReport,
   LanguageCoverage,
   Stats,
   Override,
+  ServedAnswer,
   Profile,
   ProviderStatus,
   RequestRecord,
@@ -55,7 +60,14 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 export const api = {
   session: () => call<SessionInfo>('GET', '/api/session'),
   insights: (range: '24h' | '7d' | '30d') => call<InsightsReport>('GET', `/api/insights?range=${range}`),
+  providerStats: (language: string) =>
+    call<ProviderStats>('GET', `/api/provider-stats?language=${encodeURIComponent(language)}`),
+  preview: (body: { imdbId: string; type?: 'movie' | 'series'; settings: unknown; profileId: string }) =>
+    call<PreviewAnswer>('POST', '/api/preview', body),
+  connect: () => call<ConnectInfo>('GET', '/api/connect'),
   sendTestAlert: () => call<{ alert: { state: string } }>('POST', '/api/alerts/test', {}),
+  home: (profile?: string) =>
+    call<HomeReport>('GET', `/api/home${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`),
   stats: (range: '24h' | '7d') => call<Stats>('GET', `/api/stats?range=${range}`),
   providers: () => call<{ providers: ProviderStatus[] }>('GET', '/api/providers').then((r) => r.providers),
   profiles: () => call<{ profiles: Profile[] }>('GET', '/api/profiles').then((r) => r.profiles),
@@ -79,8 +91,23 @@ export const api = {
   },
   request: (id: string) => call<RequestRecord>('GET', `/api/requests/${id}`),
   rerun: (id: string) => call<RequestRecord>('POST', `/api/requests/${id}/rerun`),
-  resolve: (imdbId: string, type: 'movie' | 'series', quiet?: boolean) =>
-    call<RequestRecord>('POST', '/api/resolve', { imdbId, type, ...(quiet ? { quiet } : {}) }),
+  /** `quiet`: a re-run from a worklist that still finds nothing is not counted as another ask. */
+  resolve: (imdbId: string, type: 'movie' | 'series', profileId?: string, quiet?: boolean) =>
+    call<RequestRecord>('POST', '/api/resolve', {
+      imdbId,
+      type,
+      ...(profileId ? { profileId } : {}),
+      ...(quiet ? { quiet } : {}),
+    }),
+  /** What the index serves now for a title; undefined when nothing is published for the profile. */
+  answer: (type: 'movie' | 'series', imdbId: string, profileId: string) =>
+    call<ServedAnswer>(
+      'GET',
+      `/api/answers/${type}/${imdbId}?profile=${encodeURIComponent(profileId)}`,
+    ).catch((e: ApiError) => {
+      if (e.status === 404) return undefined;
+      throw e;
+    }),
   addonStats: () => call<{ addons: AddonStat[] }>('GET', '/api/addon-stats').then((r) => r.addons),
   overrides: () => call<{ overrides: Override[] }>('GET', '/api/overrides').then((r) => r.overrides),
   setOverride: (o: Override) =>

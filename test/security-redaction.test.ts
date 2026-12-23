@@ -20,6 +20,14 @@ afterEach(async () => {
 });
 
 describe('redaction of URLs and text', () => {
+  it('keeps trailing punctuation outside the URL and stays linear on long punctuation runs', () => {
+    expect(redactText('see https://api.example/x!?.')).toBe('see https://api.example/x!?.');
+    const hostile = `https://a.example/${'!'.repeat(50_000)}x`;
+    const started = performance.now();
+    redactText(hostile);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('strips credential-like query parameters and credentials in the authority, and leaves clean URLs alone', () => {
     const url =
       'https://x.example/a.mp4?Expires=1&Signature=sigVAL1&Key-Pair-Id=kpVAL2&Policy=polVAL3&api_key=akVAL4&token=tokVAL5&X-Plex-Token=ptVAL6&access_token=atVAL7&client_secret=csVAL8&keep=1';
