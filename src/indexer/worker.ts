@@ -5,6 +5,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { loadEnv } from '../config/env.js';
 import { startIdMapRefresh } from '../ids/idmap-schedule.js';
+import { createImpactRunner } from '../impact.js';
 import { prunePerf } from '../metrics.js';
 import { createServices } from '../services.js';
 import { createIndexer } from './core.js';
@@ -150,6 +151,17 @@ const sweep = setInterval(housekeeping, 6 * 3600_000);
 sweep.unref();
 setTimeout(housekeeping, 10 * 60_000).unref();
 
+const impact = createImpactRunner({
+  db: services.db,
+  registry: services.registry,
+  revision: indexer.revision,
+  busy: indexer.busy,
+  send: (state) => post({ t: 'impact', state }),
+  log,
+});
+
+indexer.onChange(impact.touch);
+
 port.on('message', (msg: ToIndexer) => {
   if (msg.t === 'stop') {
     clearInterval(stats);
@@ -158,13 +170,17 @@ port.on('message', (msg: ToIndexer) => {
     clearInterval(ledger);
     stopIdMap();
     stopSeeding();
+    impact.stop();
     services.scheduler.stop();
     services.ledger?.flush();
     services.metrics.stop();
     services.db.close();
     process.exit(0);
   }
-  handleMessage(indexer, services, msg, log);
+  if (msg.t === 'profile') impact.cancelProfile(msg.profileId);
+  if (msg.t === 'impact') impact.run(msg.job);
+  else if (msg.t === 'impact-cancel') impact.cancel(msg.key);
+  else handleMessage(indexer, services, msg, log);
   if (msg.t === 'notes') post({ t: 'ack' });
 });
 post({ t: 'ready' });

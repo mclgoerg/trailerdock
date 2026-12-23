@@ -3448,19 +3448,6 @@ h3.group {
   align-items: center;
   gap: 8px;
 }
-#sources .srow .win .bar {
-  display: block;
-  width: 72px;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--line);
-  overflow: hidden;
-}
-#sources .srow .win .bar b {
-  display: block;
-  height: 100%;
-  background: var(--mint);
-}
 #sources .srow > input {
   grid-column: 2;
   grid-row: 1 / span 2;
@@ -4719,5 +4706,176 @@ h3.group {
   /* Three buttons (the language is already unknown): the last one takes the row. */
   .p-acts > button:last-child:nth-child(even) {
     grid-column: 1 / -1;
+  }
+}
+
+/* ---- Settings: effect before saving ---- */
+@media (min-width: 940px) {
+  .fields {
+    grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr));
+  }
+}
+.impact {
+  margin: 16px 0 6px;
+  padding: 18px;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--mint) 45%, var(--line));
+  border-radius: 14px;
+}
+.impact h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.impact p {
+  margin: 0;
+}
+.impact .headline {
+  margin: 14px 0 2px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.impact .headline .gain,
+#state .effect.gain {
+  color: var(--mint);
+}
+.impact .headline .lose,
+#state .effect.lose {
+  color: var(--red);
+}
+#state .effect.plain {
+  font-weight: 550;
+}
+.impact progress {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  accent-color: var(--mint);
+}
+.impact .btn {
+  margin-top: 14px;
+}
+.impact-bar {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 44px;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.impact-bar b {
+  text-align: right;
+}
+.impact-bar .stack {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  overflow: hidden;
+  background: var(--control);
+  border-radius: 7px;
+}
+.impact .preferred {
+  --swatch: var(--mint);
+}
+.impact .fallback {
+  --swatch: var(--amber);
+}
+.impact .unknown {
+  --swatch: var(--violet);
+}
+.impact .none {
+  --swatch: var(--control);
+}
+.impact-bar .stack i {
+  background: var(--swatch);
+}
+.impact .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.impact .legend span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  background: var(--swatch);
+  border-radius: 3px;
+}
+.impact .examples {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+@media (min-width: 940px) {
+  .impact .examples {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.impact-title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  min-height: 50px;
+  font-size: 13px;
+}
+.impact-title > span {
+  min-width: 0;
+}
+.impact-title .poster {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 50px;
+  overflow: hidden;
+  background: var(--control);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.impact-title .poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.impact-title b,
+.impact-title small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.impact-title small {
+  color: var(--muted);
+}
+dialog.impact-all .list {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+/* Activity's `.found` grid would spread the "failed" count away from its text. */
+#sources .srow .found {
+  display: inline;
+}
+#sources .srow .win {
+  flex-wrap: wrap;
+  column-gap: 14px;
+}
+#sources .srow .win .big {
+  color: var(--fg);
+  font-weight: 650;
+}
+@media (min-width: 940px) {
+  #sources .srow .win {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

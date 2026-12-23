@@ -24,15 +24,18 @@ import { useToast } from '../components/Player';
 import { Link } from '../router';
 import { ConnectSection } from '../components/ConnectSection';
 import { TitleTester } from '../components/TitleTester';
+import { foundLabel, speedLabel, typesNote, type ProviderStat, type ProviderStats } from '../lib/providers';
 import {
-  foundLabel,
-  speedLabel,
-  typesNote,
-  winLabel,
-  winShare,
-  type ProviderStat,
-  type ProviderStats,
-} from '../lib/providers';
+  bounds,
+  changeCount,
+  checkedAt,
+  saveSummary,
+  sourceCell,
+  type SourceEffect,
+  type SourceImpact,
+} from '../lib/impact';
+import { useSettingsImpact, useSourceImpact } from '../lib/use-impact';
+import { ImpactPanel } from '../components/ImpactPanel';
 
 const QUALITIES: Settings['preferredQuality'][] = [2160, 1080, 720, 'best-compatible'];
 const SECTIONS = [
@@ -43,8 +46,8 @@ const SECTIONS = [
   ['advanced', 'Advanced', 'settings'],
 ] as const;
 const ADDON = 'stremio-addon';
-/** Bar width in percent per unit of share: the bar is full at a 25% share (the biggest source sits near 20%). */
-const BAR_PER_SHARE = 400;
+/** From this many titles on, a source's number stands out. */
+const BIG_LOSS = 100;
 
 /** Greys out and disables everything inside while the environment manages the profile. */
 function Lock({ locked, children }: { locked: boolean; children: ReactNode }) {
@@ -63,7 +66,8 @@ function ProviderRow({
   core,
   onCore,
   stat,
-  preferred,
+  off,
+  total,
 }: {
   p: ProviderStatus;
   on: boolean;
@@ -72,11 +76,12 @@ function ProviderRow({
   core?: boolean;
   onCore?: (core: boolean) => void;
   stat?: ProviderStat;
-  /** Published preferred answers of the unique-wins window (the base of the share). */
-  preferred?: number;
+  /** What turning this source off would do; `off` when it is off now, absent while not counted. */
+  off?: SourceEffect | 'off';
+  /** Titles the "If turned off" numbers were counted over. */
+  total?: number;
 }) {
   const failing = p.available && (p.last?.status === 'failed' || p.last?.status === 'timeout');
-  const share = stat ? winShare(stat.uniqueWins, preferred) : null;
   const note = stat ? typesNote(stat.types) : '';
   const languages = Array.isArray(p.languages) ? p.languages.join(' ') : 'All languages';
   return (
@@ -116,14 +121,7 @@ function ProviderRow({
       </span>
       {stat && p.available && (
         <span className="pstats">
-          <span className="win" title="Answers where only this source had the preferred-language trailer">
-            {share !== null && (
-              <i className="bar">
-                <b style={{ width: `${Math.min(100, Math.round(share * BAR_PER_SHARE))}%` }} />
-              </i>
-            )}
-            {winLabel(share)}
-          </span>
+          <OffCell off={off} total={total} />
           <span className="found">
             {foundLabel(stat)}
             {stat.failed > 0 && <em> · {stat.failed.toLocaleString('en-US')} failed</em>}
@@ -142,6 +140,32 @@ function ProviderRow({
     </label>
   );
 }
+
+function OffCell({ off, total = 0 }: { off?: SourceEffect | 'off'; total?: number }) {
+  const title = 'If turned off: titles left without a trailer, and titles that drop to a fallback language';
+  if (!off || off === 'off')
+    return (
+      <span className="win" title={title}>
+        {off ? 'off' : '–'}
+      </span>
+    );
+  const [without, fallback, unchecked] = sourceCell(off, total);
+  return (
+    <span className="win" title={title}>
+      <span className={off.without >= BIG_LOSS ? 'big' : ''}>{without}</span>
+      {fallback && <span>{fallback}</span>}
+      {unchecked && <span>{unchecked}</span>}
+    </span>
+  );
+}
+
+/** How current the "If turned off" column is. */
+const sourceAge = (s: SourceImpact | undefined): string => {
+  if (!s) return '';
+  if (s.status === 'running')
+    return ` · counting “If turned off”… ${s.total ? Math.round((s.done / s.total) * 100) : 0}%`;
+  return s.status === 'done' && s.at ? ` · “If turned off” ${checkedAt(s.at)}` : '';
+};
 
 const errorsByPath = (issues: ValidationIssue[]) =>
   Object.fromEntries(issues.map((i) => [i.path, i.message]));
@@ -295,6 +319,8 @@ export function SettingsPage() {
   const deleteDialog = useRef<HTMLDialogElement>(null);
 
   const profile = profiles.find((p) => p.id === selected);
+  const impact = useSettingsImpact(profile?.id, profile?.settings, draft);
+  const turnedOff = useSourceImpact(profile?.id, profile?.settings);
   const coverageOf = useCoverage(draft ? [draft.preferredLanguage] : []);
 
   const loadAll = useCallback(async () => {
@@ -497,10 +523,15 @@ export function SettingsPage() {
       core={isCore(p)}
       onCore={(core) => setCore(p, core)}
       stat={stats?.providers.find((x) => x.id === p.id)}
-      preferred={stats?.uniqueWins?.preferred}
+      off={
+        profile.settings.enabledProviders.includes(p.id) ? turnedOff?.result?.sources[p.id] : ('off' as const)
+      }
+      total={turnedOff?.result?.total}
     />
   );
   const locked = profile.managed !== null;
+  const changes = changeCount(profile.settings, draft, name !== profile.name);
+  const effect = saveSummary(impact.state);
   const copyUrl = async () => {
     try {
       await navigator.clipboard.writeText(profile.manifestUrl);
@@ -817,6 +848,13 @@ export function SettingsPage() {
                   onChange={(e) => set({ unknownLanguageLastResort: e.target.checked })}
                 />
               </label>
+              <ImpactPanel
+                state={impact.state}
+                error={impact.error}
+                language={languageName(base)}
+                notes={bounds(profile.settings, draft)}
+                onRetry={impact.retry}
+              />
             </section>
 
             <section id="sources">
@@ -824,12 +862,12 @@ export function SettingsPage() {
                 <h2>Providers</h2>
                 <small>
                   {enabledCount} enabled
-                  {stats?.uniqueWins ? ` · wins over ${stats.uniqueWins.days} days` : ''}
+                  {sourceAge(turnedOff)}
                 </small>
               </div>
               <div className="srowHead" aria-hidden="true">
                 <span>Source</span>
-                <span>Unique wins</span>
+                <span>If turned off</span>
                 <span>Last 7 days</span>
                 <span>Speed</span>
               </div>
@@ -845,8 +883,10 @@ export function SettingsPage() {
               )}
               {errors['enabledProviders'] && <small className="error">{errors['enabledProviders']}</small>}
               <small className="note">
-                Core sources decide when an answer is final. Unique wins: titles where only this source had
-                the preferred-language trailer. “Films only” sources are skipped for series.
+                Core sources decide when an answer is final. “If turned off”: titles that would have no
+                trailer, and titles that would drop from the preferred to a fallback language, with the saved
+                settings and what the sources answered so far (at most this: fallback sources may fill gaps
+                later). “Films only” sources are skipped for series.
               </small>
               <small className="note">
                 Status, latency and unique wins per source:{' '}
@@ -981,7 +1021,21 @@ export function SettingsPage() {
             role="status"
             className={message?.tone === 'error' ? 'error' : dirty ? 'dirty' : ''}
           >
-            {message ? message.text : dirty ? 'Unsaved changes' : 'All changes saved'}
+            {message ? (
+              message.text
+            ) : dirty ? (
+              <>
+                {changes} change{changes === 1 ? '' : 's'}
+                {effect.map((e) => (
+                  <span key={e.text}>
+                    {' · '}
+                    <b className={`effect ${e.tone}`}>{e.text}</b>
+                  </span>
+                ))}
+              </>
+            ) : (
+              'All changes saved'
+            )}
           </span>
           <button
             className="btn"
