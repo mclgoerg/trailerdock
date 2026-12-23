@@ -198,6 +198,7 @@ describe('addon and insights summaries', () => {
       '6 preferred · 2 none · 2 fallback',
     );
     expect(Object.keys(NONE_REASON_LABEL).sort()).toEqual([
+      'language_unknown',
       'no_ids',
       'no_source',
       'only_other_languages',

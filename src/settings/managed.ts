@@ -51,6 +51,7 @@ const VARIABLE_OF: Record<string, string> = {
   maxTrailersSeries: 'PROFILE_MAX_TRAILERS_SERIES',
   fillMissingSeasons: 'PROFILE_SEASON_FILL',
   latestSeasonFirst: 'PROFILE_LATEST_SEASON_FIRST',
+  unknownLanguageLastResort: 'PROFILE_UNKNOWN_LAST_RESORT',
   addonUrls: 'PROFILE_ADDON_URLS',
 };
 
@@ -139,6 +140,7 @@ function fromEnv(env: Env): ManagedConfig | null {
     env.PROFILE_CORE,
     env.PROFILE_SEASON_FILL,
     env.PROFILE_LATEST_SEASON_FIRST,
+    env.PROFILE_UNKNOWN_LAST_RESORT,
     env.PROFILE_ADDON_URLS,
     env.PROFILE_OUTPUT_LINKS,
     env.PROFILE_OUTPUT_STREAM,
@@ -177,6 +179,8 @@ function fromEnv(env: Env): ManagedConfig | null {
   if (set(env.PROFILE_LATEST_SEASON_FIRST)) {
     raw.latestSeasonFirst = bool('PROFILE_LATEST_SEASON_FIRST', env.PROFILE_LATEST_SEASON_FIRST);
   }
+  if (set(env.PROFILE_UNKNOWN_LAST_RESORT))
+    raw.unknownLanguageLastResort = bool('PROFILE_UNKNOWN_LAST_RESORT', env.PROFILE_UNKNOWN_LAST_RESORT);
   if (set(env.PROFILE_ADDON_URLS))
     // Whitespace, or a comma before the next https:// URL, separates addon URLs; a comma inside one stays.
     raw.addonUrls = env.PROFILE_ADDON_URLS.split(/\s+|,(?=\s*https?:\/\/)/)

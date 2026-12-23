@@ -169,6 +169,39 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
                         <Icon name="refresh" /> Retry
                       </button>
                     )}
+                    {(g.kind === 'language_unknown' || g.unknownFile) &&
+                      (data.lastResort ? (
+                        <span className="chip" title="Profile setting: Last resort, language unknown">
+                          Allowed by setting
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`btn${g.allowUnknown ? ' on' : ''}`}
+                          aria-pressed={g.allowUnknown}
+                          disabled={busy === key(g)}
+                          title={
+                            g.allowUnknown
+                              ? 'Served with a trailer of unknown language. Click to undo.'
+                              : 'Serve a trailer whose audio language no source states, for this title only'
+                          }
+                          onClick={() =>
+                            void act(
+                              g,
+                              async () => {
+                                const t = { profileId: g.profileId, type: g.type, imdbId: g.imdbId };
+                                if (g.allowUnknown) await api.clearTitleOverride(t, 'allow-unknown');
+                                else await api.setTitleOverride(t, { action: 'allow-unknown' });
+                              },
+                              g.allowUnknown
+                                ? `${g.title ?? g.imdbId}: back to no trailer`
+                                : `${g.title ?? g.imdbId}: a trailer of unknown language is served from now on`,
+                            )
+                          }
+                        >
+                          {g.allowUnknown ? 'Allowed · undo' : 'Allow'}
+                        </button>
+                      ))}
                     <button
                       type="button"
                       className="btn quiet"
@@ -193,7 +226,8 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
       {active !== 'muted' && data.items.length > 0 && (
         <small className="muted">
           {plural(data.items.length, 'title')} listed. Muting hides a title from here and from "Most asked
-          without a trailer"; the lookups go on.
+          without a trailer"; the lookups go on. Allow serves a trailer whose language no source states, named
+          "??", for that title only.
         </small>
       )}
     </div>

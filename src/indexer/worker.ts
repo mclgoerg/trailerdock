@@ -29,11 +29,18 @@ services.useWarm((item) => indexer.index(item));
 
 // Answers published by an older build (other stream names, another ordering) are rebuilt from the stored candidates:
 // local selection only, no upstream request.
-for (const profile of services.profiles.list()) {
-  indexer
-    .republishProfile(profile.id)
-    .catch((error: Error) => log(`index: republish failed for ${profile.id}: ${error.message}`));
-}
+void Promise.all(
+  services.profiles
+    .list()
+    .map((profile) =>
+      indexer
+        .republishProfile(profile.id)
+        .catch((error: Error) => log(`index: republish failed for ${profile.id}: ${error.message}`)),
+    ),
+)
+  // A title override whose message was lost while this thread was away is applied now.
+  .then(() => indexer.reconcileOverrides())
+  .catch((error: Error) => log(`index: override reconcile failed: ${error.message}`));
 
 try {
   const due = reindexSeries(services);

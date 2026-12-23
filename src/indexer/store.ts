@@ -10,7 +10,12 @@ export interface AnswerRow {
   imdbId: string;
   type: MediaType;
   fingerprint: string;
-  body: { name: string; items: { title: string; url: string; thumbnail?: string; description?: string }[] };
+  body: {
+    name: string;
+    items: { title: string; url: string; thumbnail?: string; description?: string }[];
+    /** Hash of the title's overrides this answer was built with (`overridesHash`); absent when it had none. */
+    overrides?: string;
+  };
   result: string;
   reason: string;
   trailers: number;

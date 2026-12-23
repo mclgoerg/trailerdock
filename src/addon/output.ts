@@ -3,6 +3,7 @@ import type { SelectedItem } from '../selection/types.js';
 import type { TokenPayload, Tokens } from './tokens.js';
 import type { MediaType } from '../providers/types.js';
 import type { Settings } from '../settings/schema.js';
+import { UNKNOWN_LANGUAGE } from '../selection/curation.js';
 import { baseLanguage } from '../selection/language.js';
 
 const names = new Intl.DisplayNames(['en'], { type: 'language' });
@@ -44,7 +45,7 @@ export function itemTitle(item: SelectedItem, withQuality = false): string {
   return [
     item.label.season ? `S${item.label.season}` : undefined,
     kindName(item),
-    baseLanguage(item.language).toUpperCase(),
+    item.evidence === 'unknown' ? UNKNOWN_LANGUAGE : baseLanguage(item.language).toUpperCase(),
     sourceLabel(item),
     withQuality && item.height ? `${item.height}p` : undefined,
   ]
@@ -75,11 +76,13 @@ export function itemDescription(item: SelectedItem): string {
   return [
     item.candidate.title,
     sourceLabel(item),
-    item.evidence === 'market-code'
-      ? `${languageName(item.language)} market file (audio not verified)`
-      : `${languageName(item.language)} audio (${item.evidence})`,
+    item.evidence === 'unknown'
+      ? 'language unknown (no source states it)'
+      : item.evidence === 'market-code'
+        ? `${languageName(item.language)} market file (audio not verified)`
+        : `${languageName(item.language)} audio (${item.evidence})`,
     item.height ? `${item.height}p` : undefined,
-    item.fallback ? 'fallback language' : undefined,
+    item.fallback && item.evidence !== 'unknown' ? 'fallback language' : undefined,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -93,6 +96,8 @@ export interface ItemFacts {
   source?: string;
   height?: number;
   fallback: boolean;
+  /** The name says `??`: no source states the audio language. */
+  languageUnknown?: boolean;
 }
 
 /** The inverse of `itemTitle` / `itemDescription`: season, language, source and quality of a published stream. */
@@ -100,7 +105,7 @@ export function describeItem(item: { title: string; description?: string }): Ite
   const parts = item.title.replace(/ #\d+$/, '').split(' · ');
   const season = /^S(\d+)$/.exec(parts[0] ?? '')?.[1];
   // The kind name (`Trailer 3`, `Final Trailer`) sits between the season and the language code.
-  const at = parts.findIndex((p, i) => i > 0 && /^[A-Z]{2,3}$/.test(p));
+  const at = parts.findIndex((p, i) => i > 0 && /^([A-Z]{2,3}|\?\?)$/.test(p));
   const rest = at < 0 ? [] : parts.slice(at + 1);
   const quality = rest.findLast((p) => /^\d{3,4}p$/.test(p));
   const height = quality ?? /(?:^| · )(\d{3,4})p(?: · |$)/.exec(item.description ?? '')?.[1];
@@ -112,6 +117,7 @@ export function describeItem(item: { title: string; description?: string }): Ite
       : {}),
     ...(height ? { height: parseInt(height, 10) } : {}),
     fallback: /(?:^| · )fallback language$/.test(item.description ?? ''),
+    ...(parts[at] === UNKNOWN_LANGUAGE ? { languageUnknown: true } : {}),
   };
 }
 

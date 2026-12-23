@@ -4,7 +4,14 @@ import type { CandidateRecord, ProviderRunSummary } from './history/types.js';
 import type { Candidate } from './providers/types.js';
 import { selectTrailers, type SelectionSettings } from './selection/select.js';
 
-export type NoneReason = 'no_ids' | 'no_source' | 'only_youtube' | 'only_other_languages' | 'provider_failed';
+export type NoneReason =
+  | 'no_ids'
+  | 'no_source'
+  | 'only_youtube'
+  | 'only_other_languages'
+  | 'provider_failed'
+  /** Served only because the last resort allows a trailer whose audio language no source states. */
+  | 'language_unknown';
 
 /**
  * Why a title ended without a trailer in the wanted language. Language-agnostic: it looks at what the sources
@@ -92,7 +99,10 @@ export function createInsights({ db, now = () => Date.now() }: InsightsDeps) {
     upHour.run(hour, 'answer200');
     upHour.run(hour, a.cache === 'hit' ? 'warm' : 'cold');
     if (a.miss) return; // an empty answer for an unknown title is no coverage sample
-    const noTrailer = ['none', 'youtube-only', 'partial', 'provider-error'].includes(a.result);
+    // A language-unknown answer has a file to play, but nothing in a language anyone can vouch for: it stays on the gap lists.
+    const noTrailer = ['none', 'youtube-only', 'partial', 'provider-error', 'language-unknown'].includes(
+      a.result,
+    );
     const reason: string = noTrailer
       ? (a.reason ??
         classifyNone({

@@ -7,6 +7,15 @@ import { createIndexReader } from '../indexer/store.js';
 import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
 import { createGaps } from '../gaps.js';
+import type { Candidate } from '../providers/types.js';
+import { candidateKey } from '../selection/curation.js';
+import {
+  CANDIDATE_KEY,
+  createTitleOverrides,
+  overridesHash,
+  servedKey,
+  type TitleOverrides,
+} from '../title-overrides.js';
 import { createUniqueWins } from '../insights.js';
 import { readTimeToIndex } from '../indexer/scheduler.js';
 import { readPerf, readUpstream } from '../metrics.js';
@@ -550,7 +559,10 @@ export function registerApi(
     const id = req.params.id;
     const managed = managedOf(id);
     if (managed) return managedConflict(reply, managed);
-    await retryBusy(() => profiles.delete(id));
+    await retryBusy(() => {
+      profiles.delete(id);
+      titleOverridesWrite.dropProfile(id);
+    });
     services.syncAddonSecrets();
     return reply.code(204).send();
   });
@@ -655,7 +667,7 @@ export function registerApi(
     return redactDeep({
       range: range.data,
       profileName: profiles.get(profileId)!.name,
-      ...gapsRead.report(profileId, days),
+      ...gapsRead.report(profileId, days, profiles.get(profileId)!.settings.unknownLanguageLastResort),
     });
   });
 
@@ -681,6 +693,117 @@ export function registerApi(
   // ---- what is served now ----
   const indexReader = createIndexReader(services.readDb);
 
+  // ---- Pin, hide and allow-unknown per title ----
+  const titleOverridesRead = createTitleOverrides(services.readDb);
+  const tokenPayload = services.readDb.prepare('SELECT payload FROM tokens WHERE id = ? AND kind = ?');
+  const titleOverridesWrite = createTitleOverrides(services.db);
+  const titleParams = z
+    .object({
+      profileId: z.string().regex(PROFILE_ID),
+      type: z.enum(['movie', 'series']),
+      imdbId: z.string().trim().max(40),
+    })
+    .strict();
+  const titleOverrideBody = z
+    .object({ action: z.enum(['pin', 'hide', 'allow-unknown']), key: z.string().max(40).optional() })
+    .strict()
+    .superRefine((body, ctx) => {
+      if (body.action === 'allow-unknown' ? body.key !== undefined : !CANDIDATE_KEY.test(body.key ?? ''))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['key'],
+          message:
+            body.action === 'allow-unknown' ? 'allow-unknown takes no key' : 'a trailer key is required',
+        });
+    });
+
+  /** The overrides with what the stored candidates say about each trailer they name (a trailer that is gone is marked). */
+  function describeOverrides(o: TitleOverrides, candidates: Candidate[]) {
+    const info = (key: string) => {
+      const c = candidates.find((x) => candidateKey(x) === key);
+      return c
+        ? {
+            key,
+            title: c.title ?? null,
+            source: c.sourceLabel ?? c.providerId,
+            height: c.height ?? null,
+          }
+        : { key, title: null, source: null, height: null, gone: true };
+    };
+    return {
+      ...(o.pin ? { pin: info(o.pin) } : {}),
+      hidden: o.hidden.map(info),
+      allowUnknown: o.allowUnknown,
+    };
+  }
+  const storedCandidates = (imdbId: string, type: 'movie' | 'series') =>
+    indexReader.candidates(imdbId, type).flatMap((r) => r.outcome.candidates);
+
+  /** The title's current overrides; the same shape as `overrides` in `GET /api/answers`. */
+  app.get<{ Params: Record<string, string> }>(
+    '/api/title-overrides/:profileId/:type/:imdbId',
+    async (req, reply) => {
+      const params = titleParams.parse(req.params);
+      const imdbId = parseImdbId(params.imdbId);
+      if (!imdbId) return badId(reply);
+      if (!profiles.get(params.profileId)) return reply.code(404).send({ error: 'not found' });
+      return redactDeep(
+        describeOverrides(
+          titleOverridesRead.get(params.profileId, imdbId, params.type),
+          storedCandidates(imdbId, params.type),
+        ),
+      );
+    },
+  );
+
+  /**
+   * A person's write. The answer is rebuilt from the stored candidates by the indexer thread (a message, no upstream request);
+   * `GET /api/answers` says `current: false` until that has happened.
+   */
+  app.put<{ Params: Record<string, string> }>(
+    '/api/title-overrides/:profileId/:type/:imdbId',
+    async (req, reply) => {
+      const params = titleParams.parse(req.params);
+      const body = titleOverrideBody.parse(req.body ?? {});
+      const imdbId = parseImdbId(params.imdbId);
+      if (!imdbId) return badId(reply);
+      if (!profiles.get(params.profileId)) return reply.code(404).send({ error: 'not found' });
+      const candidates = storedCandidates(imdbId, params.type);
+      if (body.key && !candidates.some((c) => c.url && candidateKey(c) === body.key))
+        return reply.code(400).send({
+          error: 'validation',
+          issues: [{ path: 'key', message: 'not a playable trailer of this title' }],
+        });
+      const ok = await retryBusy(() =>
+        titleOverridesWrite.set(params.profileId, imdbId, params.type, body.action, body.key ?? ''),
+      );
+      if (!ok) return reply.code(409).send({ error: 'too many hidden trailers' });
+      services.index?.titleChanged(params.profileId, imdbId, params.type);
+      return redactDeep(
+        describeOverrides(titleOverridesWrite.get(params.profileId, imdbId, params.type), candidates),
+      );
+    },
+  );
+
+  app.delete<{ Params: Record<string, string>; Querystring: { action?: string; key?: string } }>(
+    '/api/title-overrides/:profileId/:type/:imdbId',
+    async (req, reply) => {
+      const params = titleParams.parse(req.params);
+      const body = titleOverrideBody.parse({
+        action: req.query.action,
+        ...(req.query.key !== undefined ? { key: req.query.key } : {}),
+      });
+      const imdbId = parseImdbId(params.imdbId);
+      if (!imdbId) return badId(reply);
+      if (!profiles.get(params.profileId)) return reply.code(404).send({ error: 'not found' });
+      await retryBusy(() =>
+        titleOverridesWrite.remove(params.profileId, imdbId, params.type, body.action, body.key ?? ''),
+      );
+      services.index?.titleChanged(params.profileId, imdbId, params.type);
+      return reply.code(204).send();
+    },
+  );
+
   /**
    * The answer the index serves for a title and profile (what AIOMetadata and Odin get), read from the serving thread's
    * connection: no upstream request. The history keeps what was delivered at request time; this is what is served now.
@@ -702,9 +825,12 @@ export function registerApi(
       if (!profile) return reply.code(404).send({ error: 'not found' });
       const row = indexReader.answer(profile.id, imdbId, type);
       if (!row) return reply.code(404).send({ error: 'not found' });
-      const candidates = row.body.items.length
-        ? indexReader.candidates(imdbId, type).flatMap((r) => r.outcome.candidates)
-        : [];
+      const overrides = titleOverridesRead.get(profile.id, imdbId, type);
+      const candidates = indexReader.candidates(imdbId, type).flatMap((r) => r.outcome.candidates);
+      const candidateIdOf = (kind: 'hls' | 'play', token: string): string | undefined => {
+        const found = tokenPayload.get(token, kind) as { payload: string } | undefined;
+        return found ? (JSON.parse(found.payload) as { candidateId?: string }).candidateId : undefined;
+      };
       return redactDeep({
         profileId: profile.id,
         imdbId,
@@ -722,9 +848,16 @@ export function registerApi(
           fallbackEnabled: profile.settings.fallbackEnabled,
           fillMissingSeasons: profile.settings.fillMissingSeasons,
           latestSeasonFirst: profile.settings.latestSeasonFirst,
+          unknownLanguageLastResort: profile.settings.unknownLanguageLastResort,
         },
-        /** False while the profile's settings changed since the answer was built (it is republished soon). */
-        current: row.fingerprint === fingerprint(profile.settings, env.PUBLIC_URL),
+        /**
+         * False while the profile's settings or the title's overrides changed since the answer was built (it is republished
+         * soon).
+         */
+        current:
+          row.fingerprint === fingerprint(profile.settings, env.PUBLIC_URL) &&
+          (row.body.overrides ?? '') === overridesHash(overrides),
+        overrides: describeOverrides(overrides, candidates),
         items: row.body.items.map((item, i) => ({
           n: i + 1,
           title: item.title,
@@ -737,6 +870,7 @@ export function registerApi(
               c.title && item.description?.startsWith(`${c.title} · ${c.sourceLabel ?? c.providerId} · `),
           )?.container,
           ...describeItem(item),
+          key: servedKey(item.url, candidates, candidateIdOf),
         })),
       });
     },
@@ -809,6 +943,7 @@ export function registerApi(
         rows,
         info: indexReader.title(imdbId, type),
         registry,
+        overrides: titleOverridesRead.get(profile.id, imdbId, type),
         now: Date.now(),
       });
     };

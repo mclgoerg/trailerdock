@@ -12,7 +12,7 @@ import { Link } from '../router';
 const REFRESH_MS = 30_000;
 const HERO_MAX_AGE_MS = 7 * 86_400_000;
 /** Cause chips in this order; each links to History filtered by that result. */
-const CAUSES = ['fallback', 'none', 'youtube-only', 'provider-error', 'partial'];
+const CAUSES = ['fallback', 'language-unknown', 'none', 'youtube-only', 'provider-error', 'partial'];
 
 function playSpecFor(item: DeliveredItem): PlaySpec {
   const name = item.title ?? item.imdbId;

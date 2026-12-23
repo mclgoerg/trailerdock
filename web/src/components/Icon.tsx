@@ -21,6 +21,8 @@ const PATHS: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   trash: 'M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3',
   pin: 'M12 3v8m-5 0h10l-2 5H9ZM12 16v5',
+  eyeoff:
+    'M3 3l18 18M10.6 6.1A9.5 9.5 0 0 1 12 6c5 0 8.5 4 9.5 6a12 12 0 0 1-2.6 3.2M6.5 6.6A12 12 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.5 0 2.9-.4 4.1-.9M9.9 9.9a3 3 0 0 0 4.2 4.2',
   sliders: 'M4 7h4m4 0h8M4 17h8m4 0h4',
   globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   plug: 'M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4',
@@ -69,6 +71,7 @@ export const RESULT_META: Record<string, { icon: string; label: string }> = {
   none: { icon: 'miss', label: 'None' },
   'provider-error': { icon: 'alert', label: 'Provider error' },
   partial: { icon: 'clock', label: 'No trailer yet' },
+  'language-unknown': { icon: 'swap', label: 'Language unknown' },
 };
 
 export function ResultStatus({ result }: { result: string }) {

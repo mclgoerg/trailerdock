@@ -12,6 +12,7 @@ import type { Services } from '../services.js';
 import type { Note } from './notes.js';
 import { coreProviders } from '../providers/tier.js';
 import { stageOf } from '../ttl.js';
+import { createTitleOverrides, overridesHash } from '../title-overrides.js';
 import { PRIORITY, isRequested } from './scheduler.js';
 import { runsFor } from './runs.js';
 import { createIndexReader, createIndexWriter } from './store.js';
@@ -71,6 +72,7 @@ export function createIndexer(
   const publicUrl = services.env.PUBLIC_URL;
   const reader = createIndexReader(db);
   const writer = createIndexWriter(db);
+  const titleOverrides = createTitleOverrides(db);
   /** When the request path last reported lookups of a warm run (catalogue traffic), for the demotion below. */
   let lastWarmNote = 0;
   /** Requested titles taken in the last moments: a warm run recognised later moves them down. */
@@ -128,6 +130,7 @@ export function createIndexer(
     const { runs, missing } = runsFor(profile.settings, type, rows, registry);
     if (!opts.fetched && missing.length) return 'needs-fetch';
     const t = now();
+    const overrides = titleOverrides.get(profileId, imdbId, type);
     const built = buildAnswer({
       profile,
       imdbId,
@@ -138,6 +141,7 @@ export function createIndexer(
       poster: info?.poster,
       released: info?.released,
       hasIds: info?.hasIds,
+      overrides,
       idsError: opts.idsError,
       optionalSkipped: opts.optionalSkipped,
       publicUrl,
@@ -154,7 +158,12 @@ export function createIndexer(
         imdbId,
         type,
         fingerprint: fingerprint(profile.settings, publicUrl),
-        body: { name: info?.title ?? imdbId, items: built.items },
+        // `overrides` says which pins, hides and allows this answer was built with (absent: none).
+        body: {
+          name: info?.title ?? imdbId,
+          items: built.items,
+          ...(overridesHash(overrides) ? { overrides: overridesHash(overrides) } : {}),
+        },
         result: built.result,
         reason: built.reason,
         trailers: built.items.length,
@@ -235,6 +244,52 @@ export function createIndexer(
       if (i % 100 === 99) await new Promise((resolve) => setImmediate(resolve));
     }
     if (rows.length) log(`index: republished ${done} of ${rows.length} answers for profile ${profileId}`);
+    return done;
+  }
+
+  /**
+   * A person changed a title's pin, hide or allow: its answer is rebuilt from the stored candidates (local selection, no upstream
+   * request). Providers that were never fetched are not a reason to fetch now: the title goes to the work list instead.
+   */
+  function republishTitle(profileId: string, imdbId: string, type: MediaType): void {
+    if (publish(profileId, imdbId, type, { record: 'none' }) !== 'needs-fetch') return;
+    // Providers never fetched: the override still applies to what is stored now (the answer is provisional), and the fetch
+    // waits in the work list at the lowest priority. A person's override is no reason to ask upstream sooner.
+    publish(profileId, imdbId, type, { fetched: true, record: 'none' });
+    scheduler.enqueue(profileId, imdbId, type, PRIORITY.backfill);
+  }
+
+  /**
+   * At start: answers whose stored overrides hash differs from what is set now (the message of a change was lost while this thread
+   * restarted, or an override was removed) are rebuilt from the stored candidates. Local selection only.
+   */
+  function reconcileOverrides(): number {
+    const keys = new Map<string, { profileId: string; imdbId: string; type: MediaType }>();
+    const add = (r: { profile_id: string; imdb_id: string; type: MediaType }) =>
+      keys.set(`${r.profile_id}:${r.type}:${r.imdb_id}`, {
+        profileId: r.profile_id,
+        imdbId: r.imdb_id,
+        type: r.type,
+      });
+    const rows = (sql: string) =>
+      db.prepare(sql).all() as { profile_id: string; imdb_id: string; type: MediaType }[];
+    for (const r of rows('SELECT DISTINCT profile_id, imdb_id, type FROM title_overrides')) add(r);
+    for (const r of rows(
+      "SELECT profile_id, imdb_id, type FROM idx_answers WHERE json_extract(body, '$.overrides') IS NOT NULL",
+    ))
+      add(r);
+    const stored = db.prepare(
+      "SELECT json_extract(body, '$.overrides') AS hash FROM idx_answers WHERE profile_id = ? AND imdb_id = ? AND type = ?",
+    );
+    let done = 0;
+    for (const k of keys.values()) {
+      const answer = stored.get(k.profileId, k.imdbId, k.type) as { hash: string | null } | undefined;
+      if (!answer || !profiles.get(k.profileId)) continue;
+      if ((answer.hash ?? '') === overridesHash(titleOverrides.get(k.profileId, k.imdbId, k.type))) continue;
+      republishTitle(k.profileId, k.imdbId, k.type);
+      done += 1;
+    }
+    if (done) log(`index: ${done} answers rebuilt for changed title overrides`);
     return done;
   }
 
@@ -326,7 +381,18 @@ export function createIndexer(
     return due.length;
   }
 
-  return { index, publish, store, republishProfile, onNotes, feedWatch, reader, writer };
+  return {
+    index,
+    publish,
+    store,
+    republishProfile,
+    republishTitle,
+    reconcileOverrides,
+    onNotes,
+    feedWatch,
+    reader,
+    writer,
+  };
 }
 
 export type Indexer = ReturnType<typeof createIndexer>;

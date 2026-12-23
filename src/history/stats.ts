@@ -56,6 +56,7 @@ export interface Stats {
   misses: number;
   youtubeOnly: number;
   providerErrors: number;
+  languageUnknown: number;
   partial: number;
   recent: DeliveredItem[];
   attention: AttentionItem[];
@@ -104,6 +105,8 @@ export function reasonFor(
         : 'A provider failed and nothing else matched.';
     case 'partial':
       return 'The lookup did not finish. The title is looked up again in the background.';
+    case 'language-unknown':
+      return `No ${wanted} trailer found. Served one whose audio language no source states (last resort).`;
     case 'none':
       return settings.fallbackEnabled
         ? `No trailer in ${wanted} or the fallback languages.`
@@ -299,6 +302,7 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
     misses: count('none'),
     youtubeOnly: count('youtube-only'),
     providerErrors: count('provider-error'),
+    languageUnknown: count('language-unknown'),
     partial: count('partial'),
     recent,
     attention,

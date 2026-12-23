@@ -107,6 +107,7 @@ describe('History helpers', () => {
       none: 1,
       'provider-error': 1,
       'youtube-only': 1,
+      'language-unknown': 0,
       partial: 0,
     });
   });

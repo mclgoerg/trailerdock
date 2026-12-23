@@ -403,6 +403,20 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (profile_id, imdb_id, type)
   ) WITHOUT ROWID;
   `,
+  `
+  -- what a person decided about one title per profile: pin (one trailer first), hide (a trailer never takes part) and
+  -- allow-unknown (the unknown-language last resort for this title). candidate_key is the dedupe identity of the trailer
+  -- ('' for allow-unknown); the answer is rebuilt from the stored candidates when a row changes
+  CREATE TABLE title_overrides (
+    profile_id TEXT NOT NULL,
+    imdb_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    candidate_key TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL CHECK (action IN ('pin', 'hide', 'allow-unknown')),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, imdb_id, type, action, candidate_key)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(path: string): Db {

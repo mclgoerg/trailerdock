@@ -90,7 +90,9 @@ export function renderLog(input: LogInput): string[] {
     lines.push(
       candidateLine(
         c.candidate,
-        d.decision === 'selected' ? `selected #${d.n} ${d.mode} ${d.language}` : `dropped: ${d.reason}`,
+        d.decision === 'selected'
+          ? `selected #${d.n} ${d.mode} ${d.language}${d.note ? ` (${d.note})` : ''}`
+          : `dropped: ${d.reason}`,
       ),
     );
   }

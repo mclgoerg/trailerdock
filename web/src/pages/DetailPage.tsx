@@ -15,7 +15,7 @@ import {
 } from '../lib/format';
 import { languageName } from '../lib/lang';
 import { backdropUrl, langBadge, logoUrl, providerName } from '../lib/media';
-import type { RequestRecord, ServedAnswer } from '../lib/types';
+import type { OverrideTrailer, RequestRecord, ServedAnswer } from '../lib/types';
 import { Fold } from '../components/Fold';
 import { LogViewer } from '../components/LogViewer';
 import { Icon, ResultStatus } from '../components/Icon';
@@ -84,7 +84,14 @@ interface Shown {
   source: string;
   preferred: boolean;
   spec: PlaySpec;
+  /** Key for pin and hide (served answer only). */
+  key?: string;
+  pinned?: boolean;
 }
+
+/** `DE`, or what a `??` badge stands for. */
+const badgeName = (badge: string): string =>
+  badge === '??' ? 'Language unknown' : languageName(badge.toLowerCase());
 
 const preferredBase = (record: RequestRecord) =>
   record.settings.preferredLanguage.split('-')[0]!.toLowerCase();
@@ -127,7 +134,9 @@ function shownFromServed(record: RequestRecord, served: ServedAnswer): Shown[] {
       season: item.season,
       source,
       // Judged by the stored answer, not by the settings the old request ran with.
-      preferred: !item.fallback,
+      preferred: !item.fallback && !item.languageUnknown,
+      key: item.key,
+      pinned: !!item.key && served.overrides?.pin?.key === item.key,
       spec: {
         title: `${name} · ${item.title}`,
         url: item.url,
@@ -145,11 +154,22 @@ function shownFromServed(record: RequestRecord, served: ServedAnswer): Shown[] {
 }
 
 /** A trailer: stream name, source title, language and quality badges. */
-function Tile({ record, s, numbered }: { record: RequestRecord; s: Shown; numbered: boolean }) {
+function Tile({
+  record,
+  s,
+  numbered,
+  curate,
+}: {
+  record: RequestRecord;
+  s: Shown;
+  numbered: boolean;
+  /** Pin and hide (the served answer only). */
+  curate?: { busy: boolean; onPin: () => void; onHide: () => void };
+}) {
   const play = usePlayer();
   const [broken, setBroken] = useState(false);
   return (
-    <article className="tile">
+    <article className={`tile${s.pinned ? ' pinned' : ''}`}>
       <button
         className={`thumb cover${broken ? ' empty' : ''}`}
         aria-label={`Play trailer #${s.n}`}
@@ -165,6 +185,11 @@ function Tile({ record, s, numbered }: { record: RequestRecord; s: Shown; number
           />
         )}
         {numbered && <span className="number">#{s.n}</span>}
+        {s.pinned && (
+          <span className="pinned-badge">
+            <Icon name="pin" /> Pinned
+          </span>
+        )}
         <span className="tags">
           <b>{s.badge}</b>
           {s.height && <b>{s.height}p</b>}
@@ -175,6 +200,16 @@ function Tile({ record, s, numbered }: { record: RequestRecord; s: Shown; number
       </button>
       <h3>{s.name}</h3>
       {s.info && <p className="info">{s.info}</p>}
+      {curate && s.key && (
+        <div className="tile-acts">
+          <button type="button" className="btn quiet" disabled={curate.busy} onClick={curate.onPin}>
+            <Icon name="pin" /> {s.pinned ? 'Unpin' : 'Pin first'}
+          </button>
+          <button type="button" className="btn quiet" disabled={curate.busy} onClick={curate.onHide}>
+            <Icon name="eyeoff" /> Hide
+          </button>
+        </div>
+      )}
     </article>
   );
 }
@@ -198,13 +233,60 @@ function SeasonStrip({ shown }: { shown: Shown[] }) {
   );
 }
 
+/** The trailers a person hid for this title: "2 hidden · Show", each with Unhide. */
+function HiddenList({
+  hidden,
+  busy,
+  onUnhide,
+}: {
+  hidden: OverrideTrailer[];
+  busy: boolean;
+  onUnhide: (key: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="hidden-line">
+      <span>
+        <Icon name="eyeoff" /> {hidden.length} hidden
+      </span>
+      <button type="button" className="linkbtn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? 'Close' : 'Show'}
+      </button>
+      {open && (
+        <ul>
+          {hidden.map((h) => (
+            <li key={h.key}>
+              <span>
+                <b>{h.title ?? 'A trailer the index no longer holds'}</b>
+                <small>{[h.source, h.height ? `${h.height}p` : ''].filter(Boolean).join(' · ')}</small>
+              </span>
+              <button type="button" className="btn quiet" disabled={busy} onClick={() => onUnhide(h.key)}>
+                Unhide
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** Episode pages ("folge 10") may be previews that spoil the season. */
 const EPISODE_TITLE = /\b(?:folge|episode|épisode|episodio|aflevering)\s*\d+/i;
 
 /** The names as Odin lists them (cut at about 28 characters), the order it plays and what to watch for. */
-function OdinList({ record, shown }: { record: RequestRecord; shown: Shown[] }) {
+function OdinList({
+  record,
+  shown,
+  curated,
+}: {
+  record: RequestRecord;
+  shown: Shown[];
+  /** The title has a pin or hidden trailers. */
+  curated: boolean;
+}) {
   const cut = shown.filter((s) => s.name.length > 28).length;
   const first = shown[0];
   const episodeSeasons = shown.filter((s) => s.season !== undefined && EPISODE_TITLE.test(s.info));
@@ -228,8 +310,8 @@ function OdinList({ record, shown }: { record: RequestRecord; shown: Shown[] }) 
             <li>
               <b>
                 Odin plays #{first.n} first
-                {first.season !== undefined ? `: S${first.season}` : ''} in{' '}
-                {languageName(first.badge.toLowerCase())}.
+                {first.season !== undefined ? `: S${first.season}` : ''}{' '}
+                {first.badge === '??' ? 'in an unknown language' : `in ${badgeName(first.badge)}`}.
               </b>
             </li>
           )}
@@ -238,6 +320,15 @@ function OdinList({ record, shown }: { record: RequestRecord; shown: Shown[] }) 
               <b>Names are cut after about 28 characters.</b>
               <small>
                 {cut} of {shown.length} {cut === 1 ? 'is' : 'are'} longer, so the source name may be cut off.
+              </small>
+            </li>
+          )}
+          {curated && (
+            <li>
+              <b>Pins and hides are kept for this title across refreshes.</b>
+              <small>
+                Stored per profile. AIOMetadata may show the previous list until its trailer cache expires (24
+                hours by default).
               </small>
             </li>
           )}
@@ -433,6 +524,7 @@ export function DetailPage({ id }: { id: string }) {
   const [view, setView] = useState<'served' | 'delivered'>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [curating, setCurating] = useState(false);
   const [logoBroken, setLogoBroken] = useState(false);
   const [heroBroken, setHeroBroken] = useState(false);
 
@@ -522,8 +614,48 @@ export function DetailPage({ id }: { id: string }) {
     }
   }
 
+  const canCurate = !!served && (showing === 'served' || !differs);
+  // The tiles carry the keys of the served answer (when what is delivered is what is served, the two lists are the same).
+  const tiles: Shown[] = canCurate
+    ? shown.map((s, i) => ({ ...s, key: servedShown[i]?.key, pinned: servedShown[i]?.pinned }))
+    : shown;
+  const target = { profileId: record.profileId, type: record.type, imdbId: record.imdbId };
+
+  /** Writes an override, then reloads what is served: the indexer rebuilds the answer from the stored candidates. */
+  async function curate(run: () => Promise<unknown>, done: string) {
+    setCurating(true);
+    try {
+      await run();
+      toast(done);
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const now = await api.answer(record!.type, record!.imdbId, record!.profileId).catch(() => undefined);
+        if (now) setServed(now);
+        if (!now || now.current) break;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    } catch (e) {
+      toast((e as ApiError).message);
+    } finally {
+      setCurating(false);
+    }
+  }
+  const curateTile = (s: Shown) => ({
+    busy: curating,
+    onPin: () =>
+      void curate(
+        () =>
+          s.pinned
+            ? api.clearTitleOverride(target, 'pin', s.key)
+            : api.setTitleOverride(target, { action: 'pin', key: s.key }),
+        s.pinned ? 'Unpinned: back to the automatic order' : `Pinned: #${s.n} goes first`,
+      ),
+    onHide: () =>
+      void curate(() => api.setTitleOverride(target, { action: 'hide', key: s.key }), `Hidden: ${s.name}`),
+  });
+  const hiddenTrailers = canCurate ? (served?.overrides?.hidden ?? []) : [];
+
   const items: AnswerItem[] = shown.map((s) => ({
-    language: languageName(s.badge.toLowerCase()),
+    language: badgeName(s.badge),
     preferred: s.preferred,
     season: s.season,
     provider: s.source,
@@ -535,14 +667,14 @@ export function DetailPage({ id }: { id: string }) {
     chosen:
       showing === 'delivered' && firstDelivered
         ? {
-            language: languageName(firstDelivered.decision.language.split('-')[0]!),
+            language: badgeName(langBadge(firstDelivered.decision.language)),
             provider:
               firstDelivered.candidate.sourceLabel ?? providerName(firstDelivered.candidate.providerId),
             evidence: firstDelivered.candidate.audio.find((a) => !a.isAudioDescription)?.evidence,
             height: firstDelivered.decision.height,
           }
         : first && {
-            language: languageName(first.badge.toLowerCase()),
+            language: badgeName(first.badge),
             provider: first.source,
             height: first.height,
           },
@@ -618,7 +750,7 @@ export function DetailPage({ id }: { id: string }) {
             {first ? (
               <div className="stream">
                 <b>
-                  {languageName(first.badge.toLowerCase())}
+                  {badgeName(first.badge)}
                   {first.height ? ` · ${first.height}p` : ''}
                   {first.season !== undefined ? ` · S${first.season}` : ''}
                 </b>
@@ -671,14 +803,36 @@ export function DetailPage({ id }: { id: string }) {
               </div>
             </div>
             <div className="rail detail-rail">
-              {shown.map((s) => (
-                <Tile key={s.n} record={record} s={s} numbered={shown.length > 1} />
+              {tiles.map((s) => (
+                <Tile
+                  key={s.n}
+                  record={record}
+                  s={s}
+                  numbered={shown.length > 1}
+                  curate={canCurate ? curateTile(s) : undefined}
+                />
               ))}
             </div>
           </section>
         )}
 
-        {shown.length > 0 && <OdinList record={record} shown={shown} />}
+        {hiddenTrailers.length > 0 && (
+          <HiddenList
+            hidden={hiddenTrailers}
+            busy={curating}
+            onUnhide={(key) =>
+              void curate(() => api.clearTitleOverride(target, 'hide', key), 'Unhidden: it takes part again')
+            }
+          />
+        )}
+
+        {shown.length > 0 && (
+          <OdinList
+            record={record}
+            shown={shown}
+            curated={canCurate && (hiddenTrailers.length > 0 || !!served?.overrides?.pin)}
+          />
+        )}
         {shown.length === 0 && <SourcesSaid record={record} atRequest={delivered.length > 0} />}
 
         <Why record={record} />

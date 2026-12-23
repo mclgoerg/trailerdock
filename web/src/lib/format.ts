@@ -5,6 +5,7 @@ export const RESULT_LABEL: Record<string, string> = {
   none: 'None',
   'provider-error': 'Provider error',
   partial: 'No trailer yet',
+  'language-unknown': 'Language unknown',
 };
 
 /** CSS class suffix per result class: green, amber, orange, red, grey. */
@@ -15,6 +16,7 @@ export const RESULT_TONE: Record<string, string> = {
   none: 'red',
   'provider-error': 'grey',
   partial: 'grey',
+  'language-unknown': 'amber',
 };
 
 export function relativeTime(ts: number, now: number = Date.now()): string {
@@ -156,6 +158,8 @@ export function causeLabel(result: string, count: number): string {
       return `${n(count)} provider error${plural}`;
     case 'partial':
       return `${n(count)} not found yet`;
+    case 'language-unknown':
+      return `${n(count)} language unknown`;
     default:
       return `${n(count)} no trailer`;
   }
@@ -277,6 +281,8 @@ export function whySentence(input: {
     return `${lead}${how ? `, ${how}` : ''}${chosen.height ? `, ${chosen.height}p` : ''}.`;
   }
   switch (result) {
+    case 'language-unknown':
+      return `No source has a ${wanted} trailer. ${chosen ? `The ${chosen.provider} trailer is` : 'A trailer is'} served as a last resort: no source states its audio language.`;
     case 'youtube-only':
       return `Only YouTube trailers exist in ${wanted}, and those cannot play directly.`;
     case 'provider-error':
@@ -347,6 +353,7 @@ export const NONE_REASON_LABEL: Record<string, string> = {
   only_youtube: 'Only YouTube trailers exist',
   only_other_languages: 'Trailers exist, only in other languages',
   provider_failed: 'A provider failed or timed out',
+  language_unknown: "Served as a last resort: no source states the trailer's audio language",
 };
 
 export const pct = (v: number | null | undefined): string =>
@@ -361,10 +368,15 @@ export function resultSummary(results: Record<string, number>): string {
     .join(' · ');
 }
 
-/** Share of `preferred + fallback` in a tally (the title got a trailer in a wanted language), or null. */
+/**
+ * Share of titles that got a trailer to play, or null: `preferred`, `fallback` and `language-unknown` (a trailer whose language no
+ * source states, served as a last resort). Only `preferred` counts as starting in the preferred language (`preferredShare`).
+ */
 export function coverageShare(results: Record<string, number>): number | null {
   const total = Object.values(results).reduce((a, b) => a + b, 0);
-  return total ? ((results['preferred'] ?? 0) + (results['fallback'] ?? 0)) / total : null;
+  return total
+    ? ((results['preferred'] ?? 0) + (results['fallback'] ?? 0) + (results['language-unknown'] ?? 0)) / total
+    : null;
 }
 
 /** Share of `preferred` alone in a tally (the trailer starts in the profile's preferred language), or null. */

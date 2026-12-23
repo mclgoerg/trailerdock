@@ -90,6 +90,7 @@ describe('PROFILE_* variables', () => {
       PROFILE_CORE: 'plex=core, apple-tv=optional',
       PROFILE_SEASON_FILL: 'false',
       PROFILE_LATEST_SEASON_FIRST: '1',
+      PROFILE_UNKNOWN_LAST_RESORT: 'true',
       PROFILE_ADDON_URLS: 'https://addon.example/a, https://addon.example/b',
       PROFILE_OUTPUT_LINKS: 'true',
       PROFILE_OUTPUT_STREAM: 'false',
@@ -111,6 +112,7 @@ describe('PROFILE_* variables', () => {
       maxTrailersSeries: 12,
       fillMissingSeasons: false,
       latestSeasonFirst: true,
+      unknownLanguageLastResort: true,
       addonUrls: ['https://addon.example/a', 'https://addon.example/b'],
       output: { links: true, streamResource: false },
     });

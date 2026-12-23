@@ -6,6 +6,7 @@ import type { ResultClass } from './selection/types.js';
 import type { Settings } from './settings/schema.js';
 import { runsFor } from './indexer/runs.js';
 import type { CandidateRow, TitleRow } from './indexer/store.js';
+import type { TitleOverrides } from './title-overrides.js';
 
 export interface Preview {
   /** False when the index holds no stored provider answer for the title (nothing to select from). */
@@ -31,6 +32,8 @@ export function previewAnswer(input: {
   rows: CandidateRow[];
   info?: TitleRow;
   registry: Pick<Registry, 'providers'>;
+  /** The profile's pins, hides and allows for this title: the dry run respects them. */
+  overrides?: TitleOverrides;
   now: number;
 }): Preview {
   const { settings, imdbId, type, rows, info } = input;
@@ -45,6 +48,7 @@ export function previewAnswer(input: {
     year: info?.year,
     released: info?.released,
     hasIds: info?.hasIds,
+    overrides: input.overrides,
     publicUrl: 'http://preview.invalid',
     tokens: { compute: () => 'preview' },
     now: input.now,
