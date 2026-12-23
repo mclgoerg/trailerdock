@@ -10,14 +10,20 @@ import {
   pageOf,
   readLibrary,
   releasesOf,
+  wantedOf,
   sortEntries,
   type PageQuery,
 } from '../src/library.js';
+import { DEFAULT_SETTINGS } from '../src/settings/schema.js';
 import { createTrailerEvents } from '../src/trailer-events.js';
 
 type Db = ReturnType<typeof openDb>;
 const NOW = Date.now();
 const noYield = async () => undefined;
+const URL = 'https://td.example';
+const settings = { ...DEFAULT_SETTINGS, preferredLanguage: 'de-DE' };
+const wanted = wantedOf(settings, URL);
+const profile = { id: 'p', settings };
 
 function put(
   db: Db,
@@ -30,6 +36,7 @@ function put(
     stream?: string;
     requests?: number;
     profile?: string;
+    fingerprint?: string;
   } = {},
 ) {
   const writer = createIndexWriter(db);
@@ -49,7 +56,7 @@ function put(
     profileId: options.profile ?? 'p',
     imdbId,
     type,
-    fingerprint: 'f',
+    fingerprint: options.fingerprint ?? wanted.fingerprint,
     body: { name: options.title ?? imdbId, items },
     result: options.result ?? (items.length ? 'preferred' : 'none'),
     reason: '',
@@ -91,7 +98,7 @@ describe('the library list', () => {
   it('holds every answered title of one profile with state, language and source', async () => {
     const db = openDb(':memory:');
     seed(db);
-    const entries = await readLibrary(db, 'p', noYield);
+    const entries = await readLibrary(db, 'p', wanted, noYield);
     expect(entries.map((e) => [e.title, e.state, e.language, e.source])).toEqual([
       ['Amélie', 'preferred', 'DE', 'Plex'],
       ['Beta', 'fallback', 'EN', 'MUBI'],
@@ -104,7 +111,7 @@ describe('the library list', () => {
     const db = openDb(':memory:');
     put(db, 'tt0000001', { stream: 'Trailer · DE · Plex' });
     db.exec('UPDATE idx_answers SET first_stream = NULL');
-    expect((await readLibrary(db, 'p', noYield))[0]).toMatchObject({
+    expect((await readLibrary(db, 'p', wanted, noYield))[0]).toMatchObject({
       title: 'tt0000001',
       source: 'Plex',
     });
@@ -114,7 +121,7 @@ describe('the library list', () => {
     const db = openDb(':memory:');
     for (let i = 0; i < 450; i += 1) put(db, `tt${String(i).padStart(7, '0')}`);
     let turns = 0;
-    const entries = await readLibrary(db, 'p', async () => void (turns += 1));
+    const entries = await readLibrary(db, 'p', wanted, async () => void (turns += 1));
     expect(entries).toHaveLength(450);
     expect(turns).toBeGreaterThan(2);
   });
@@ -125,7 +132,7 @@ describe('the library list', () => {
       (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((r) => r.detail).join();
     expect(
       plan(
-        "SELECT imdb_id, type, result, trailers, first_stream FROM idx_answers INDEXED BY idx_answers_library WHERE profile_id = 'p' AND (imdb_id, type) > ('', '') ORDER BY imdb_id, type LIMIT 200",
+        "SELECT imdb_id, type, result, trailers, first_stream, fingerprint FROM idx_answers INDEXED BY idx_answers_library WHERE profile_id = 'p' AND (imdb_id, type) > ('', '') ORDER BY imdb_id, type LIMIT 200",
       ),
     ).toContain('COVERING INDEX idx_answers_library');
     expect(
@@ -154,12 +161,12 @@ describe('the library list', () => {
   it('pages with a cursor, filters by state and type and counts for the search', async () => {
     const db = openDb(':memory:');
     seed(db);
-    const sorted = sortEntries(await readLibrary(db, 'p', noYield), 'asked');
+    const sorted = sortEntries(await readLibrary(db, 'p', wanted, noYield), 'asked');
     const first = pageOf(sorted, query({ limit: 2 }));
     expect(first.items.map((i) => i.title)).toEqual(['Beta', 'Amélie']);
     expect(first.total).toBe(4);
     expect(first.counts).toEqual({ all: 4, preferred: 1, fallback: 1, unknown: 1, none: 1 });
-    const second = pageOf(sorted, query({ limit: 2, cursor: decodeCursor(first.next!) }));
+    const second = pageOf(sorted, query({ limit: 2, cursor: decodeCursor(first.next!, 'asked') }));
     expect(second.items.map((i) => i.title)).toEqual(['Gamma', 'Delta']);
     expect(second.next).toBeNull();
     expect(pageOf(sorted, query({ state: 'none' })).items.map((i) => i.title)).toEqual(['Gamma']);
@@ -171,23 +178,82 @@ describe('the library list', () => {
   it('keeps its place when titles are added between two pages', async () => {
     const db = openDb(':memory:');
     seed(db);
-    const read = async () => sortEntries(await readLibrary(db, 'p', noYield), 'title');
+    const read = async () => sortEntries(await readLibrary(db, 'p', wanted, noYield), 'title');
     const first = pageOf(await read(), query({ sort: 'title', limit: 2 }));
     expect(first.items.map((i) => i.title)).toEqual(['Amélie', 'Beta']);
     put(db, 'tt0000009', { title: 'Aardvark' });
-    const next = pageOf(await read(), query({ sort: 'title', cursor: decodeCursor(first.next!) }));
+    const next = pageOf(await read(), query({ sort: 'title', cursor: decodeCursor(first.next!, 'title') }));
     expect(next.items.map((i) => i.title)).toEqual(['Delta', 'Gamma']);
   });
 
+  it('sorts releases with what is out first, then the upcoming ones, then those without a date', async () => {
+    const db = openDb(':memory:');
+    put(db, 'tt0000001', { title: 'no date' });
+    put(db, 'tt0000002', { title: 'far', released: '2029-01-01' });
+    put(db, 'tt0000003', { title: 'old', released: '2001-01-01' });
+    put(db, 'tt0000004', { title: 'soon', released: '2027-01-01' });
+    put(db, 'tt0000005', { title: 'today', released: '2026-12-23' });
+    const sorted = sortEntries(await readLibrary(db, 'p', wanted, noYield), 'released', '2026-12-23');
+    expect(sorted.map((e) => e.title)).toEqual(['today', 'old', 'soon', 'far', 'no date']);
+  });
+
+  it('shows the preferred language for an answer in it, whatever its first stream is', async () => {
+    const db = openDb(':memory:');
+    put(db, 'tt0000001', { stream: 'S1 · Trailer · EN · Plex', result: 'preferred', type: 'series' });
+    expect((await readLibrary(db, 'p', wanted, noYield))[0]).toMatchObject({
+      state: 'preferred',
+      language: 'DE',
+    });
+  });
+
+  it('shows the state after a hide, before and after the list is read again', async () => {
+    const db = openDb(':memory:');
+    put(db, 'tt0000001', { title: 'One', stream: 'Trailer · DE · Plex' });
+    const library = createLibrary(db, { publicUrl: URL });
+    const first = await library.page(profile, query());
+    expect(first.counts.preferred).toBe(1);
+    // The indexer republishes without the hidden trailer while the list is still held.
+    put(db, 'tt0000001', { title: 'One' });
+    const next = await library.page(profile, query());
+    expect(next.items[0]).toMatchObject({ state: 'none', trailers: 0 });
+    expect(next.items[0]).not.toHaveProperty('language');
+    expect(next.counts).toMatchObject({ preferred: 0, none: 1 });
+    expect((await library.page(profile, query({ state: 'preferred' }))).items).toEqual([]);
+    put(db, 'tt0000002', { title: 'Two' });
+    library.expire('p');
+    expect((await library.page(profile, query())).total).toBe(2);
+  });
+
+  it('does not count answers of the old language as the new one', async () => {
+    const db = openDb(':memory:');
+    put(db, 'tt0000001', { stream: 'Trailer · DE · Plex' });
+    put(db, 'tt0000002', { stream: 'Trailer · FR · Plex', result: 'fallback' });
+    const library = createLibrary(db, { publicUrl: URL });
+    expect((await library.page(profile, query())).counts).toMatchObject({ preferred: 1, fallback: 1 });
+    const french = { id: 'p', settings: { ...settings, preferredLanguage: 'fr-FR' } };
+    const changed = await library.page(french, query({ state: 'preferred' }));
+    expect(changed.items).toMatchObject([{ imdbId: 'tt0000002', language: 'FR' }]);
+    expect(changed.counts).toMatchObject({ preferred: 1, fallback: 1 });
+    // Republished for French.
+    put(db, 'tt0000001', {
+      stream: 'Trailer · FR · Plex',
+      fingerprint: wantedOf(french.settings, URL).fingerprint,
+    });
+    expect((await library.page(french, query())).counts).toMatchObject({ preferred: 2, fallback: 0 });
+  });
+
   it('refuses a cursor that is not one', () => {
-    expect(decodeCursor('nonsense')).toBeUndefined();
-    expect(decodeCursor(Buffer.from('[1,2]').toString('base64url'))).toBeUndefined();
+    expect(decodeCursor('nonsense', 'asked')).toBeUndefined();
+    expect(decodeCursor(Buffer.from('[1,2]').toString('base64url'), 'asked')).toBeUndefined();
+    const cursor = Buffer.from('["title","a",0,"tt1","movie"]').toString('base64url');
+    expect(decodeCursor(cursor, 'title')).toEqual(['a', 0, 'tt1', 'movie']);
+    expect(decodeCursor(cursor, 'asked')).toBeUndefined();
   });
 
   it('splits releases into coming up and the last 30 days', async () => {
     const db = openDb(':memory:');
     seed(db);
-    const releases = releasesOf(await readLibrary(db, 'p', noYield), NOW);
+    const releases = releasesOf(await readLibrary(db, 'p', wanted, noYield), NOW);
     expect(releases.upcoming.map((i) => i.title)).toEqual(['Amélie']);
     expect(releases.recent.map((i) => i.title)).toEqual(['Beta', 'Gamma']);
     expect(releases.recent[0]).toMatchObject({ asked: 9 });
@@ -213,15 +279,15 @@ describe('the library list', () => {
     });
     events.record({ imdbId: 'tt9999999', type: 'movie', kind: 'new_candidate', detail: 'not indexed' });
     let now = NOW + 1000;
-    const library = createLibrary(db, () => now);
-    const listed = await library.newTrailers('p');
+    const library = createLibrary(db, { publicUrl: URL, now: () => now });
+    const listed = await library.newTrailers(profile);
     expect(listed.items).toHaveLength(1);
     expect(listed.items[0]).toMatchObject({ title: 'Amélie', kind: 'higher_quality', provider: 'mubi' });
     expect(listed.tabs).toEqual({ titles: 4, comingUp: 1, newTrailers: 1 });
     put(db, 'tt0000008', { title: 'Later' });
-    expect((await library.releases('p')).tabs.titles).toBe(4);
-    now += 20 * 60_000;
-    expect((await library.releases('p')).tabs.titles).toBe(5);
+    expect((await library.releases(profile)).tabs.titles).toBe(4);
+    now += 3 * 60_000;
+    expect((await library.releases(profile)).tabs.titles).toBe(5);
   });
 });
 
@@ -232,8 +298,14 @@ describe('GET /api/library', () => {
   it('answers for the default profile and validates its query', async () => {
     const world = await t.open();
     const { body: profiles } = await t.api('GET', '/api/profiles');
-    const id = (profiles as { profiles: { id: string }[] }).profiles[0]!.id;
-    put(world.services.db, 'tt0000001', { title: 'One', stream: 'Trailer · DE · Plex', profile: id });
+    const { id, settings: current } = (profiles as { profiles: { id: string; settings: typeof settings }[] })
+      .profiles[0]!;
+    put(world.services.db, 'tt0000001', {
+      title: 'One',
+      stream: 'Trailer · DE · Plex',
+      profile: id,
+      fingerprint: wantedOf(current, world.services.env.PUBLIC_URL).fingerprint,
+    });
     const { body } = await t.api('GET', '/api/library?state=preferred&sort=title');
     expect(body).toMatchObject({
       profile: { id },
@@ -246,7 +318,7 @@ describe('GET /api/library', () => {
     expect((await t.api('GET', '/api/library/new-trailers')).res.statusCode).toBe(200);
     expect((await t.api('GET', '/api/library?sort=nope')).res.statusCode).toBe(400);
     expect((await t.api('GET', '/api/library?cursor=zzz')).res.statusCode).toBe(400);
-    expect((await t.api('GET', '/api/library?profile=unknown')).res.statusCode).toBe(404);
+    expect((await t.api('GET', '/api/library?profile=unknown')).body).toMatchObject({ profile: { id } });
   });
 
   it('needs a session', async () => {

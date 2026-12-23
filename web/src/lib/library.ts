@@ -168,3 +168,23 @@ export function newTrailerNote(kind: string, source: string | undefined): string
   if (kind === 'better_evidence') return `Language confirmed${from}`;
   return `New trailer${from}`;
 }
+
+/** The most titles one request returns. */
+export const MAX_PAGE = 240;
+
+const itemKey = (i: LibraryItem) => `${i.type}/${i.imdbId}`;
+
+/** `items` followed by those of `more` that are not in it (the order can shift between two pages). */
+export function appendItems<T extends LibraryItem>(items: T[], more: T[]): T[] {
+  const seen = new Set(items.map(itemKey));
+  return [...items, ...more.filter((i) => !seen.has(itemKey(i)))];
+}
+
+/**
+ * The page shown again after Back, brought up to date with a reload of its first `MAX_PAGE` titles: longer lists keep
+ * their tail and their cursor.
+ */
+export function mergeReload(shown: LibraryPageData, fresh: LibraryPageData): LibraryPageData {
+  if (shown.items.length <= MAX_PAGE || shown.profile.id !== fresh.profile.id) return fresh;
+  return { ...fresh, items: appendItems(fresh.items, shown.items.slice(MAX_PAGE)), next: shown.next };
+}

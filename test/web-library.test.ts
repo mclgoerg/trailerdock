@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendItems,
   cardLine,
+  mergeReload,
   newTrailerNote,
   parseView,
   releaseDate,
@@ -9,6 +11,7 @@ import {
   rowLine,
   splitUpcoming,
   viewUrl,
+  type LibraryPageData,
   type ReleaseItem,
 } from '../web/src/lib/library.js';
 
@@ -82,5 +85,36 @@ describe('coming up', () => {
 
   it('fills the cards with titles without a trailer when there are too few', () => {
     expect(splitUpcoming([item('n1', 0), item('t1', 1)]).featured.map((i) => i.imdbId)).toEqual(['n1', 't1']);
+  });
+});
+
+describe('pages', () => {
+  const page = (ids: string[], next: string | null, trailers = 1): LibraryPageData => ({
+    profile: { id: 'p', name: 'P', language: 'de' },
+    profiles: [],
+    tabs: { titles: ids.length, comingUp: 0, newTrailers: 0 },
+    counts: { all: ids.length, preferred: ids.length, fallback: 0, unknown: 0, none: 0 },
+    total: ids.length,
+    items: ids.map((id) => item(id, trailers)),
+    next,
+  });
+
+  it('does not append a title twice', () => {
+    const series = { ...item('a', 1), type: 'series' as const };
+    expect(appendItems([item('a', 1)], [item('a', 1), series, item('b', 1)])).toHaveLength(3);
+  });
+
+  it('takes the reload after Back, with the new state', () => {
+    const fresh = page(['a', 'b'], 'n2', 0);
+    expect(mergeReload(page(['a', 'b'], 'n1'), fresh)).toBe(fresh);
+  });
+
+  it('keeps the tail and cursor of a list longer than one request', () => {
+    const ids = Array.from({ length: 300 }, (_, i) => `t${i}`);
+    const merged = mergeReload(page(ids, 'old'), page(ids.slice(0, 240), 'new', 0));
+    expect(merged.items).toHaveLength(300);
+    expect(merged.items[0]!.state).toBe('none');
+    expect(merged.items[299]!.state).toBe('preferred');
+    expect(merged.next).toBe('old');
   });
 });

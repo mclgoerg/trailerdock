@@ -70,10 +70,11 @@ export const api = {
   sendTestAlert: () => call<{ alert: { state: string } }>('POST', '/api/alerts/test', {}),
   home: (profile?: string) =>
     call<HomeReport>('GET', `/api/home${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`),
-  library: (view: LibraryView, cursor?: string) => {
+  library: (view: LibraryView, cursor?: string, limit?: number) => {
     const params = new URLSearchParams({ sort: view.sort });
     for (const key of ['profile', 'state', 'type', 'q'] as const) if (view[key]) params.set(key, view[key]);
     if (cursor) params.set('cursor', cursor);
+    if (limit) params.set('limit', String(limit));
     return call<LibraryPageData>('GET', `/api/library?${params}`);
   },
   releases: (profile?: string) =>

@@ -499,7 +499,11 @@ export function registerApi(
     });
   });
 
-  registerLibraryApi(app, { db: services.readDb, profiles }, options);
+  const library = registerLibraryApi(
+    app,
+    { db: services.readDb, profiles, publicUrl: env.PUBLIC_URL },
+    options,
+  );
 
   /** "Send test alert": goes out through the configured transports, once, only when someone presses the button. */
   app.post('/api/alerts/test', async () => redactDeep({ alert: await services.alerts.sendTest() }));
@@ -823,6 +827,7 @@ export function registerApi(
       );
       if (!ok) return reply.code(409).send({ error: 'too many hidden trailers' });
       services.index?.titleChanged(params.profileId, imdbId, params.type);
+      library.expire(params.profileId);
       return redactDeep(
         describeOverrides(titleOverridesWrite.get(params.profileId, imdbId, params.type), candidates),
       );
@@ -844,6 +849,7 @@ export function registerApi(
         titleOverridesWrite.remove(params.profileId, imdbId, params.type, body.action, body.key ?? ''),
       );
       services.index?.titleChanged(params.profileId, imdbId, params.type);
+      library.expire(params.profileId);
       return reply.code(204).send();
     },
   );

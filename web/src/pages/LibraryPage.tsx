@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { api, type ApiError } from '../lib/api';
 import {
+  appendItems,
   countStates,
+  MAX_PAGE,
+  mergeReload,
   newTrailerNote,
   parseView,
   releaseDate,
@@ -37,6 +40,9 @@ interface Place {
   scrollY: number;
 }
 const places = new Map<string, Place>();
+const MAX_PLACES = 20;
+
+const savedKey = (): string | undefined => (window.history.state as { library?: string } | null)?.library;
 
 /** A key in the state of the current history entry. */
 function entryKey(): string {
@@ -47,32 +53,43 @@ function entryKey(): string {
   return library;
 }
 
-/** The data of one tab and view: restored after Back, else loaded; `extra` is what the tab has unfolded. */
-function useTabData<T, E>(url: string, load: () => Promise<T>, initialExtra: E) {
-  const [key] = useState(entryKey);
-  const [restored] = useState(() => (places.get(key)?.url === url ? places.get(key) : undefined));
+/**
+ * The data of one tab and view: loaded, or after Back shown as it was and then reloaded quietly (`reload`, which gets
+ * what is shown); `extra` is what the tab has unfolded.
+ */
+function useTabData<T, E>(
+  url: string,
+  load: () => Promise<T>,
+  initialExtra: E,
+  reload: (shown: T) => Promise<T> = load,
+) {
+  const [restored] = useState(() => {
+    const place = places.get(savedKey() ?? '');
+    return place?.url === url ? place : undefined;
+  });
   const [state, setState] = useState<{ url: string; data?: T }>({
     url,
     data: restored?.data as T | undefined,
   });
   const [extra, setExtra] = useState<E>((restored?.extra as E) ?? initialExtra);
   const [error, setError] = useState<string>();
-  const skip = useRef(restored ? url : undefined);
+  const shown = useRef(restored ? { url, data: restored.data as T } : undefined);
   const current = useRef(url);
   current.current = url;
 
   useEffect(() => {
-    if (skip.current === url) return;
-    skip.current = undefined;
-    load().then(
+    const back = shown.current?.url === url ? shown.current.data : undefined;
+    (back === undefined ? load() : reload(back)).then(
       (data) => {
         if (current.current !== url) return;
+        shown.current = undefined;
         setState({ url, data });
         setError(undefined);
       },
-      (e: ApiError) => current.current === url && setError(e.message),
+      // A failed quiet reload leaves the restored page as it is.
+      (e: ApiError) => back === undefined && current.current === url && setError(e.message),
     );
-    // `url` names everything `load` reads, so `load` is left out.
+    // `url` names everything `load` and `reload` read, so they are left out.
   }, [url]);
 
   useLayoutEffect(() => {
@@ -85,10 +102,17 @@ function useTabData<T, E>(url: string, load: () => Promise<T>, initialExtra: E) 
       setState((s) => (s.url === forUrl && s.data ? { ...s, data: update(s.data) } : s)),
     [],
   );
-  /** Called when a link is followed: the scroll position is gone once the next page renders. */
-  const remember = useCallback(() => {
-    if (state.data) places.set(key, { url: state.url, data: state.data, extra, scrollY: window.scrollY });
-  }, [key, state, extra]);
+  /** On a click on a title: the scroll position is gone once the next page renders. */
+  const remember = useCallback(
+    (event: MouseEvent) => {
+      if (!state.data || !(event.target as Element).closest('a[href^="/title/"]')) return;
+      const key = entryKey();
+      places.delete(key);
+      places.set(key, { url: state.url, data: state.data, extra, scrollY: window.scrollY });
+      if (places.size > MAX_PLACES) places.delete(places.keys().next().value!);
+    },
+    [state, extra],
+  );
   return { data: state.data, stale: state.url !== url, setData, extra, setExtra, error, remember };
 }
 
@@ -198,7 +222,16 @@ function ProfileSelect({
 
 function AllTitles({ view, update }: TabProps) {
   const url = viewUrl(view);
-  const { data, stale, setData, error, remember } = useTabData(url, () => api.library(view), null);
+  const { data, stale, setData, error, remember } = useTabData<LibraryPageData, null>(
+    url,
+    () => api.library(view),
+    null,
+    async (shown) =>
+      mergeReload(
+        shown,
+        await api.library(view, undefined, Math.max(1, Math.min(MAX_PAGE, shown.items.length))),
+      ),
+  );
   const [text, setText] = useState(view.q);
   const [busy, setBusy] = useState(false);
   const [moreError, setMoreError] = useState<string>();
@@ -225,7 +258,7 @@ function AllTitles({ view, update }: TabProps) {
     setBusy(true);
     try {
       const page = await api.library(view, data.next);
-      setData(url, (d) => ({ ...page, items: [...d.items, ...page.items] }));
+      setData(url, (d) => ({ ...page, items: appendItems(d.items, page.items) }));
       setMoreError(undefined);
     } catch (e) {
       setMoreError((e as ApiError).message);
@@ -242,6 +275,7 @@ function AllTitles({ view, update }: TabProps) {
           <Icon name="search" />
           <input
             type="search"
+            maxLength={100}
             aria-label="Search the library"
             placeholder={
               data

@@ -433,7 +433,7 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE idx_answers ADD COLUMN first_stream TEXT;
   UPDATE idx_answers SET first_stream = body ->> '$.items[0].title' WHERE trailers > 0;
-  CREATE INDEX idx_answers_library ON idx_answers (profile_id, imdb_id, type, result, trailers, first_stream);
+  CREATE INDEX idx_answers_library ON idx_answers (profile_id, imdb_id, type, result, trailers, first_stream, fingerprint);
   CREATE INDEX idx_titles_library ON idx_titles (imdb_id, type, title, year, released, requests, last_requested, first_seen);
   `,
 ];
