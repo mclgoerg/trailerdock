@@ -2,6 +2,9 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { CORE_BY_LANGUAGE, CORE_DEFAULT } from '../providers/tier.js';
 import { z, ZodError } from 'zod';
 import { retryBusy } from '../db/index.js';
+import { describeItem } from '../addon/output.js';
+import { createIndexReader } from '../indexer/store.js';
+import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
 import { createUniqueWins } from '../insights.js';
 import { readTimeToIndex } from '../indexer/scheduler.js';
@@ -487,6 +490,70 @@ export function registerApi(
     if (before) services.index?.refetch(imdbId, before.kind === 'show' ? 'series' : 'movie');
     return reply.code(204).send();
   });
+
+  // ---- what is served now ----
+  const indexReader = createIndexReader(services.readDb);
+
+  /**
+   * The answer the index serves for a title and profile (what AIOMetadata and Odin get), read from the serving thread's
+   * connection: no upstream request. The history keeps what was delivered at request time; this is what is served now.
+   */
+  app.get<{ Params: { type: string; imdbId: string }; Querystring: { profile?: string } }>(
+    '/api/answers/:type/:imdbId',
+    async (req, reply) => {
+      const type = req.params.type === 'movie' || req.params.type === 'series' ? req.params.type : undefined;
+      if (!type)
+        return reply
+          .code(400)
+          .send({ error: 'validation', issues: [{ path: 'type', message: 'movie or series' }] });
+      const imdbId = parseImdbId(req.params.imdbId);
+      if (!imdbId) return badId(reply);
+      const wanted = req.query.profile;
+      if (wanted !== undefined && !PROFILE_ID.test(wanted))
+        return reply.code(404).send({ error: 'not found' });
+      const profile = wanted ? profiles.get(wanted) : profiles.list()[0];
+      if (!profile) return reply.code(404).send({ error: 'not found' });
+      const row = indexReader.answer(profile.id, imdbId, type);
+      if (!row) return reply.code(404).send({ error: 'not found' });
+      const candidates = row.body.items.length
+        ? indexReader.candidates(imdbId, type).flatMap((r) => r.outcome.candidates)
+        : [];
+      return redactDeep({
+        profileId: profile.id,
+        imdbId,
+        type,
+        title: row.body.name === imdbId ? undefined : row.body.name,
+        result: row.result,
+        reason: row.reason,
+        trailers: row.trailers,
+        builtAt: row.builtAt,
+        freshUntil: row.freshUntil,
+        provisional: row.provisional,
+        /** The profile's settings as they are now (the answer may still be built with older ones). */
+        settings: {
+          preferredLanguage: profile.settings.preferredLanguage,
+          fallbackEnabled: profile.settings.fallbackEnabled,
+          fillMissingSeasons: profile.settings.fillMissingSeasons,
+          latestSeasonFirst: profile.settings.latestSeasonFirst,
+        },
+        /** False while the profile's settings changed since the answer was built (it is republished soon). */
+        current: row.fingerprint === fingerprint(profile.settings, env.PUBLIC_URL),
+        items: row.body.items.map((item, i) => ({
+          n: i + 1,
+          title: item.title,
+          description: item.description,
+          thumbnail: item.thumbnail,
+          url: item.url,
+          // `/play` redirects, so the URL alone does not say what the player gets: the stored candidate does.
+          container: candidates.find(
+            (c) =>
+              c.title && item.description?.startsWith(`${c.title} · ${c.sourceLabel ?? c.providerId} · `),
+          )?.container,
+          ...describeItem(item),
+        })),
+      });
+    },
+  );
 
   /** Lets the UI resolve an IMDb id on demand. */
   app.post('/api/resolve', async (req, reply) => {

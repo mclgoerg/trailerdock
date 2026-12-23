@@ -218,6 +218,21 @@ export function wantedLanguages(settings: Settings, type?: MediaType): string[] 
   ];
 }
 
+/**
+ * Why a provider has nothing to do for the wanted languages. A source that supports them for the other media type only
+ * (iTunes, moviejones.de and kino.de cover films) says so instead of claiming the language is unsupported.
+ */
+export function unsupportedNote(
+  provider: Pick<TrailerProvider, 'supports'>,
+  wanted: readonly string[],
+  type: MediaType,
+): string {
+  const other: MediaType = type === 'movie' ? 'series' : 'movie';
+  if (wanted.some((l) => provider.supports(l, other)))
+    return type === 'series' ? 'films only: not asked for series' : 'series only: not asked for films';
+  return `no wanted language supported (${wanted.join(', ')})`;
+}
+
 export function createResolver(deps: ResolveDeps) {
   const now = deps.now ?? (() => Date.now());
 
@@ -496,7 +511,7 @@ export function createResolver(deps: ResolveDeps) {
         begun.add(run);
         const supported = languages.filter((l) => run.provider.supports(l, type));
         if (!supported.length) {
-          run.skipped = `no wanted language supported (${languages.join(', ')})`;
+          run.skipped = unsupportedNote(run.provider, languages, type);
           return;
         }
         const block = deps.blocked?.(run.provider.id);
