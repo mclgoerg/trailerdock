@@ -24,6 +24,8 @@ describe('gap kinds and candidate summaries', () => {
     expect(unknown).toEqual({
       total: 1,
       top: [{ providerId: 'trailerio', label: 'IMDb', height: 1080, languages: [] }],
+      youtube: 0,
+      youtubeLanguages: [],
     });
     expect(gapKind('only_other_languages', unknown, true)).toBe('language_unknown');
     const french = summarizeCandidates([cand({ audio: [{ lang: 'fr', evidence: 'track' }] })]);
@@ -32,7 +34,7 @@ describe('gap kinds and candidate summaries', () => {
   });
 
   it('ids, nothing found and a failed source stay apart; clips and empty candidates are not trailers', () => {
-    const none = summarizeCandidates([cand({ kind: 'clip' }), cand({ url: undefined })]);
+    const none = summarizeCandidates([cand({ kind: 'clip' }), cand({ url: undefined, ytId: undefined })]);
     expect(none.total).toBe(0);
     expect(gapKind('no_ids', none, true)).toBe('no_ids');
     // a source found the title since it was asked for
@@ -44,8 +46,41 @@ describe('gap kinds and candidate summaries', () => {
     ).toBe('only_youtube');
   });
 
+  it('the same file from several rows or sources counts once', () => {
+    const s = summarizeCandidates([
+      cand(),
+      cand({ id: 'c2', providerId: 'plex' }),
+      cand({ id: 'c3', url: 'https://cdn.example/other.mp4' }),
+    ]);
+    expect(s.total).toBe(2);
+  });
+
+  it('YouTube-only trailers are counted apart and never make a title "other languages" or "language unknown"', () => {
+    const tube = cand({
+      id: 'y',
+      url: undefined,
+      ytId: 'abcdefghijk',
+      audio: [{ lang: 'de', evidence: 'label' }],
+    });
+    const only = summarizeCandidates([tube, { ...tube, id: 'y2' }]);
+    expect(only).toMatchObject({ total: 0, youtube: 1, youtubeLanguages: ['de'] });
+    expect(gapKind('only_other_languages', only, true)).toBe('only_youtube');
+    // a file with an unstated language next to a stated YouTube one: the file decides
+    const mixed = summarizeCandidates([cand(), tube]);
+    expect(mixed).toMatchObject({ total: 1, youtube: 1 });
+    expect(gapKind('only_other_languages', mixed, true)).toBe('language_unknown');
+    // a no_ids title that only has a YouTube trailer now
+    expect(gapKind('no_ids', only, true)).toBe('only_youtube');
+    expect(gapDetail('only_youtube', only)).toBe('A YouTube trailer in de, no file to serve');
+    expect(gapDetail('language_unknown', mixed)).toBe(
+      '1 trailer from trailerio (IMDb, 1080p), audio language not stated; also a YouTube trailer in de',
+    );
+  });
+
   it('keeps the best three, highest resolution first', () => {
-    const s = summarizeCandidates([720, 2160, 1080, 480].map((height) => cand({ height })));
+    const s = summarizeCandidates(
+      [720, 2160, 1080, 480].map((height) => cand({ height, url: `https://cdn.example/${height}.mp4` })),
+    );
     expect(s.total).toBe(4);
     expect(s.top.map((c) => c.height)).toEqual([2160, 1080, 720]);
   });
@@ -103,6 +138,29 @@ describe('gap list and mute (database)', () => {
     expect(report.muted).toEqual([]);
   });
 
+  it('muted titles do not use up the limit and can be listed and unmuted whatever the range', () => {
+    const { db, gaps, none } = setup();
+    for (let i = 0; i < 60; i += 1) none(`tt${String(1000 + i).padStart(7, '0')}`, 'no_source', 70 - i);
+    for (let i = 0; i < 5; i += 1) gaps.mute('p1', `tt${String(1000 + i).padStart(7, '0')}`, 'series');
+    // a muted title that was never recorded, or whose row has left the range
+    gaps.mute('p1', 'tt9999999', 'series');
+    db.prepare('UPDATE none_titles SET last_ts = 1 WHERE imdb_id = ?').run('tt0001005');
+    gaps.mute('p1', 'tt0001005', 'series');
+    const report = gaps.report('p1', 7);
+    expect(report.items).toHaveLength(50);
+    expect(report.items[0]!.imdbId).toBe('tt0001006');
+    expect(report.muted.map((m) => m.imdbId).sort()).toEqual(
+      ['tt0001000', 'tt0001001', 'tt0001002', 'tt0001003', 'tt0001004', 'tt0001005', 'tt9999999'].sort(),
+    );
+    expect(report.muted.find((m) => m.imdbId === 'tt9999999')).toMatchObject({
+      asked: 0,
+      lastTs: 0,
+      kind: 'nothing_found',
+    });
+    gaps.unmute('p1', 'tt9999999', 'series');
+    expect(gaps.report('p1', 7).muted).toHaveLength(6);
+  });
+
   it('a muted title leaves the gap list and "most asked" until it is unmuted; mutes are per profile', () => {
     const { gaps, insights, none } = setup();
     none('tt0000001', 'no_source', 2);
@@ -139,19 +197,51 @@ describe('gaps API', () => {
   });
 });
 
+describe('retry from the Gaps list', () => {
+  const t = createApiHarness();
+  afterEach(t.close);
+
+  it('a quiet re-run of a title that is still without a trailer is not another ask; a normal one is', async () => {
+    const world = await t.open();
+    const asks = () => world.services.insights.coverage(1).total;
+    const first = await t.api('POST', '/api/resolve', { imdbId: 'tt0000001', type: 'movie' });
+    expect(first.body.result).toBe('none');
+    const before = asks();
+    await t.api('POST', '/api/resolve', { imdbId: 'tt0000001', type: 'movie', quiet: true });
+    expect(asks()).toBe(before);
+    await t.api('POST', '/api/resolve', { imdbId: 'tt0000001', type: 'movie' });
+    expect(asks()).toBe(before + 1);
+    expect((await t.api('POST', '/api/resolve', { imdbId: 'tt0000001', quiet: 'yes' })).res.statusCode).toBe(
+      400,
+    );
+  });
+});
+
 describe('gaps text helpers', () => {
   it('describes what the index holds, per kind', () => {
-    const one = { total: 1, top: [{ providerId: 'trailerio', label: 'IMDb', height: 1080, languages: [] }] };
+    const one = {
+      youtube: 0,
+      youtubeLanguages: [],
+      total: 1,
+      top: [{ providerId: 'trailerio', label: 'IMDb', height: 1080, languages: [] }],
+    };
     expect(gapDetail('language_unknown', one)).toBe(
       '1 trailer from trailerio (IMDb, 1080p), audio language not stated',
     );
-    expect(gapDetail('nothing_found', { total: 0, top: [] })).toBe(
+    expect(gapDetail('nothing_found', { total: 0, top: [], youtube: 0, youtubeLanguages: [] })).toBe(
       'Every source answered, none has a trailer',
     );
-    expect(gapDetail('no_ids', { total: 0, top: [] })).toBe('No source knows this title yet');
-    expect(gapDetail('other_languages', { total: 5, top: [{ ...one.top[0]!, languages: ['fr'] }] })).toBe(
-      '5 trailers from trailerio (IMDb, 1080p) (+4 more), in fr',
+    expect(gapDetail('no_ids', { total: 0, top: [], youtube: 0, youtubeLanguages: [] })).toBe(
+      'No source knows this title yet',
     );
+    expect(
+      gapDetail('other_languages', {
+        youtube: 0,
+        youtubeLanguages: [],
+        total: 5,
+        top: [{ ...one.top[0]!, languages: ['fr'] }],
+      }),
+    ).toBe('5 trailers from trailerio (IMDb, 1080p) (+4 more), in fr');
   });
 
   it('plurals, thousands separators and initials without punctuation', () => {

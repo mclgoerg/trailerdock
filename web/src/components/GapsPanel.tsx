@@ -5,13 +5,13 @@ import {
   GAP_KIND_TONE,
   gapDetail,
   plural,
-  titleInitials,
   type GapItem,
   type GapKind,
   type GapsReport,
 } from '../lib/gaps';
 import { relativeTime } from '../lib/format';
 import { Icon } from './Icon';
+import { TitlePoster } from './TitlePoster';
 import { useToast } from './Player';
 import { Link } from '../router';
 
@@ -48,11 +48,11 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
   if (!data) return <p className="muted">Loading…</p>;
 
   const key = (g: GapItem) => `${g.profileId}-${g.type}-${g.imdbId}`;
-  async function act(g: GapItem, run: () => Promise<unknown>, done: string) {
+  /** Runs an action on a title; it may return the message for the toast. */
+  async function act(g: GapItem, run: () => Promise<string | void>, done = '') {
     setBusy(key(g));
     try {
-      await run();
-      toast(done);
+      toast((await run()) || done);
       load();
     } catch (e) {
       toast((e as Error).message);
@@ -75,7 +75,8 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
         indexed titles have no trailer for {data.profileName}.{' '}
         {data.items.length > 0 && (
           <>
-            These {data.items.length.toLocaleString('en-US')} were asked most in {RANGE_TEXT[data.range]}.
+            These {data.items.length.toLocaleString('en-US')} were asked for in {RANGE_TEXT[data.range]}, most
+            often first.
             {inLanguage > 0 &&
               ` ${inLanguage === data.items.length ? 'All' : 'Some'} have a trailer whose audio language no source states.`}
           </>
@@ -115,13 +116,7 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
         >
           {rows.map((g) => (
             <li key={key(g)}>
-              {g.poster ? (
-                <img src={g.poster} alt="" loading="lazy" referrerPolicy="no-referrer" />
-              ) : (
-                <span className="ph" aria-hidden="true">
-                  {titleInitials(g.title)}
-                </span>
-              )}
+              <TitlePoster poster={g.poster} title={g.title} />
               <span className="what">
                 <b>{g.title ?? g.imdbId}</b>
                 <small>
@@ -129,7 +124,8 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
                 </small>
               </span>
               <span className="asked">
-                {g.asked.toLocaleString('en-US')}×<small>last {relativeTime(g.lastTs)}</small>
+                {g.asked.toLocaleString('en-US')}×
+                <small>in total{g.lastTs ? `, last ${relativeTime(g.lastTs)}` : ''}</small>
               </span>
               <span className="why">
                 <b className={GAP_KIND_TONE[g.kind]}>{GAP_KIND_LABEL[g.kind]}</b>
@@ -157,11 +153,16 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
                         className="btn"
                         disabled={busy === key(g)}
                         onClick={() =>
-                          void act(
-                            g,
-                            () => api.resolve(g.imdbId, g.type === 'series' ? 'series' : 'movie'),
-                            `Looked up ${g.title ?? g.imdbId} again`,
-                          )
+                          void act(g, async () => {
+                            const r = await api.resolve(
+                              g.imdbId,
+                              g.type === 'series' ? 'series' : 'movie',
+                              true,
+                            );
+                            return `Looked up ${g.title ?? g.imdbId} again: ${
+                              r.result === 'none' ? 'still no trailer' : r.result.replace('-', ' ')
+                            }`;
+                          })
                         }
                       >
                         <Icon name="refresh" /> Retry

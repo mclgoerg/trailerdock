@@ -3081,7 +3081,7 @@ h3.group {
 }
 .gaps-list li {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1.2fr) 90px minmax(0, 1.6fr) auto;
+  grid-template-columns: 44px minmax(0, 1.2fr) 120px minmax(0, 1.6fr) auto;
   gap: 8px 14px;
   align-items: center;
   padding: 10px 0;

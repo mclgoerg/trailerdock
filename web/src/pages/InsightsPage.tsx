@@ -10,11 +10,12 @@ import {
   smallShare,
   spanLabel,
 } from '../lib/format';
-import { plural, titleInitials } from '../lib/gaps';
+import { plural } from '../lib/gaps';
 import { languageName } from '../lib/lang';
 import { providerName, upstreamName } from '../lib/media';
 import type { InsightsReport } from '../lib/types';
 import { Fold, revealId } from '../components/Fold';
+import { TitlePoster } from '../components/TitlePoster';
 import { GapsPanel } from '../components/GapsPanel';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Player';
@@ -226,10 +227,19 @@ export function InsightsPage() {
             {pauses.length > 0 && (
               <p className="chips" role="status">
                 {pauses.map(([name, s]) => (
-                  <Link to="/insights#budget" className="chip warn" key={name}>
+                  <a
+                    href="/insights#budget"
+                    className="chip warn"
+                    key={name}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setTab('index');
+                      requestAnimationFrame(() => revealId('budget'));
+                    }}
+                  >
                     <Icon name="alert" /> {upstreamName(name)} paused, resumes in{' '}
                     {Math.max(1, Math.ceil(s / 60))} min
-                  </Link>
+                  </a>
                 ))}
               </p>
             )}
@@ -304,13 +314,7 @@ export function InsightsPage() {
                   <ul className="titles" aria-label="Top titles without a trailer">
                     {titles.map((t) => (
                       <li key={`${t.profileId}-${t.imdbId}`}>
-                        {t.poster ? (
-                          <img src={t.poster} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                        ) : (
-                          <span className="ph" aria-hidden="true">
-                            {titleInitials(t.title)}
-                          </span>
-                        )}
+                        <TitlePoster poster={t.poster} title={t.title} />
                         <span>
                           <b>{t.title ?? t.imdbId}</b>
                           <small>

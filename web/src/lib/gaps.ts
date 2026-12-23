@@ -11,8 +11,13 @@ export interface GapCandidate {
 }
 
 export interface GapSummary {
+  /** Distinct trailers and teasers with a playable file URL in the stored provider answers. */
   total: number;
+  /** The first few files, best resolution first. */
   top: GapCandidate[];
+  /** Distinct trailers that only exist on YouTube, and the audio languages they state. */
+  youtube: number;
+  youtubeLanguages: string[];
 }
 
 export interface GapItem {
@@ -82,16 +87,29 @@ const describe = (c: GapCandidate): string => {
   return detail ? `${source} (${detail})` : source;
 };
 
+/** "a YouTube trailer in de", "2 YouTube trailers". */
+function youtubePhrase(summary: GapSummary): string {
+  const langs = summary.youtubeLanguages.length ? ` in ${summary.youtubeLanguages.join(', ')}` : '';
+  return `${summary.youtube === 1 ? 'a YouTube trailer' : `${summary.youtube} YouTube trailers`}${langs}`;
+}
+
 /** The one-line "what the index holds" for a title on the Gaps list, from the stored candidates. */
 export function gapDetail(kind: GapKind, summary: GapSummary): string {
+  const any = summary.total + summary.youtube;
   if (kind === 'no_ids') return 'No source knows this title yet';
-  if (kind === 'provider_failed' && !summary.total) return 'A source failed or timed out, nothing stored';
-  if (!summary.total) return 'Every source answered, none has a trailer';
+  if (kind === 'provider_failed' && !any) return 'A source failed or timed out, nothing stored';
+  if (!any) return 'Every source answered, none has a trailer';
+  const tube = summary.youtube ? youtubePhrase(summary) : '';
+  if (!summary.total) return `${tube[0]!.toUpperCase()}${tube.slice(1)}, no file to serve`;
   const sources = [...new Set(summary.top.map((c) => describe(c)))];
   const head = `${plural(summary.total, 'trailer')} from ${sources.slice(0, 2).join(' and ')}`;
   const more = summary.total > summary.top.length ? ` (+${summary.total - summary.top.length} more)` : '';
-  if (kind === 'language_unknown') return `${head}${more}, audio language not stated`;
-  if (kind === 'only_youtube') return `${head}${more}, YouTube only`;
   const langs = [...new Set(summary.top.flatMap((c) => c.languages))];
-  return `${head}${more}${langs.length ? `, in ${langs.join(', ')}` : ''}`;
+  const middle =
+    kind === 'language_unknown'
+      ? ', audio language not stated'
+      : langs.length
+        ? `, in ${langs.join(', ')}`
+        : '';
+  return `${head}${more}${middle}${tube ? `; also ${tube}` : ''}`;
 }

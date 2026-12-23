@@ -79,8 +79,8 @@ export const api = {
   },
   request: (id: string) => call<RequestRecord>('GET', `/api/requests/${id}`),
   rerun: (id: string) => call<RequestRecord>('POST', `/api/requests/${id}/rerun`),
-  resolve: (imdbId: string, type: 'movie' | 'series') =>
-    call<RequestRecord>('POST', '/api/resolve', { imdbId, type }),
+  resolve: (imdbId: string, type: 'movie' | 'series', quiet?: boolean) =>
+    call<RequestRecord>('POST', '/api/resolve', { imdbId, type, ...(quiet ? { quiet } : {}) }),
   addonStats: () => call<{ addons: AddonStat[] }>('GET', '/api/addon-stats').then((r) => r.addons),
   overrides: () => call<{ overrides: Override[] }>('GET', '/api/overrides').then((r) => r.overrides),
   setOverride: (o: Override) =>

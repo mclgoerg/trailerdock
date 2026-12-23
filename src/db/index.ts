@@ -390,7 +390,7 @@ const MIGRATIONS: string[] = [
   ALTER TABLE idx_answers ADD COLUMN optional_skipped INTEGER NOT NULL DEFAULT 0;
   `,
   `
-  -- titles a person muted per profile: they stay out of the Insights gap lists (nothing else reads this table)
+  -- titles a person muted per profile: they stay out of the Insights gap lists (insights.topNone and gaps.report read this table)
   CREATE TABLE muted_titles (
     profile_id TEXT NOT NULL,
     imdb_id TEXT NOT NULL,

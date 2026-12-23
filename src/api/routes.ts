@@ -35,6 +35,7 @@ const resolveBody = z
     imdbId: z.string().trim().max(40),
     type: z.enum(['movie', 'series']).default('movie'),
     profileId: z.string().regex(PROFILE_ID).optional(),
+    quiet: z.boolean().optional(),
   })
   .strict();
 
@@ -543,6 +544,8 @@ export function registerApi(
     if (!imdbId) return badId(reply);
     const profileId = body.profileId ?? profiles.list()[0]!.id;
     if (!profiles.get(profileId)) return reply.code(404).send({ error: 'not found' });
-    return redactDeep((await resolver.resolve({ profileId, imdbId, type: body.type })).record);
+    return redactDeep(
+      (await resolver.resolve({ profileId, imdbId, type: body.type, quiet: body.quiet })).record,
+    );
   });
 }
