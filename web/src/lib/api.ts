@@ -1,3 +1,4 @@
+import type { ActivityReport, NotifyView } from './activity';
 import type { GapsReport } from './gaps';
 import type { ProviderStats } from './providers';
 import type { HomeReport } from './home';
@@ -66,7 +67,18 @@ export const api = {
   preview: (body: { imdbId: string; type?: 'movie' | 'series'; settings: unknown; profileId: string }) =>
     call<PreviewAnswer>('POST', '/api/preview', body),
   connect: () => call<ConnectInfo>('GET', '/api/connect'),
-  sendTestAlert: () => call<{ alert: { state: string } }>('POST', '/api/alerts/test', {}),
+  sendTestAlert: () =>
+    call<{ alert: { state: string; results?: { channel: string; ok: boolean; error?: string }[] } }>(
+      'POST',
+      '/api/alerts/test',
+      {},
+    ),
+  activity: () => call<ActivityReport>('GET', '/api/activity'),
+  notify: () => call<NotifyView>('GET', '/api/notify'),
+  saveChannel: (id: string, config: Record<string, string>) =>
+    call<void>('PUT', `/api/notify/channels/${id}`, config),
+  removeChannel: (id: string) => call<void>('DELETE', `/api/notify/channels/${id}`),
+  setNotifyEvents: (events: Partial<NotifyView['events']>) => call<void>('PUT', '/api/notify/events', events),
   home: (profile?: string) =>
     call<HomeReport>('GET', `/api/home${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`),
   stats: (range: '24h' | '7d') => call<Stats>('GET', `/api/stats?range=${range}`),
@@ -115,6 +127,9 @@ export const api = {
     call<Override>('PUT', `/api/overrides/${o.imdbId}`, { appleId: o.appleId, kind: o.kind }),
   deleteOverride: (imdbId: string) => call<void>('DELETE', `/api/overrides/${imdbId}`),
   gaps: (range: string) => call<GapsReport>('GET', `/api/gaps?range=${range}`),
+  /** The first few titles of the Gaps list, without its muted list and counts. */
+  mostAsked: (range: string, limit: number) =>
+    call<Pick<GapsReport, 'items' | 'lastResort'>>('GET', `/api/gaps?range=${range}&limit=${limit}`),
   muteTitle: (g: { profileId: string; type: string; imdbId: string }) =>
     call<void>('PUT', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
   unmuteTitle: (g: { profileId: string; type: string; imdbId: string }) =>

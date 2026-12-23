@@ -328,6 +328,7 @@ export function createResolver(deps: ResolveDeps) {
             title: base.ids.title,
             kind: change.kind,
             provider: provider.id,
+            source: change.source,
             detail: change.detail,
           });
       }

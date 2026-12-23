@@ -186,9 +186,9 @@ describe('sliced cache', () => {
     await expect(cache.get()).rejects.toThrow('cold');
     fail = false;
     let turns = 0;
-    const timer = setInterval(() => (turns += 1), 0);
+    // Queued before the computation starts, so it runs at the first yield, however short that is.
+    setImmediate(() => (turns += 1));
     expect(await cache.get()).toBe('ok');
-    clearInterval(timer);
-    expect(turns).toBeGreaterThanOrEqual(1);
+    expect(turns).toBe(1);
   });
 });

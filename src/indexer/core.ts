@@ -15,7 +15,9 @@ import { stageOf } from '../ttl.js';
 import { createTitleOverrides, overridesHash } from '../title-overrides.js';
 import { PRIORITY, isRequested } from './scheduler.js';
 import { runsFor } from './runs.js';
-import { createIndexReader, createIndexWriter } from './store.js';
+import { createIndexReader, createIndexWriter, languageKey } from './store.js';
+import { answeredSources, createTrailerNotices } from '../notify/trailers.js';
+import { createWatchedTitles } from '../notify/watched.js';
 
 /**
  * What is stored for a provider after a run: a partial refresh (some requests failed) never replaces a complete stored
@@ -55,6 +57,7 @@ type IndexerServices = Pick<
   | 'titleWatch'
   | 'scheduler'
   | 'hlsMasters'
+  | 'alerts'
 >;
 
 /**
@@ -73,6 +76,10 @@ export function createIndexer(
   const reader = createIndexReader(db);
   const writer = createIndexWriter(db);
   const titleOverrides = createTitleOverrides(db);
+  const notices = createTrailerNotices(db, services.alerts, publicUrl, now, (id) =>
+    profiles.list().length > 1 ? profiles.get(id)?.name : undefined,
+  );
+  const watched = createWatchedTitles(db, now);
   /** When the request path last reported lookups of a warm run (catalogue traffic), for the demotion below. */
   let lastWarmNote = 0;
   /** Requested titles taken in the last moments: a warm run recognised later moves them down. */
@@ -121,6 +128,11 @@ export function createIndexer(
       record?: 'regular' | 'none';
       idsError?: string;
       optionalSkipped?: string[];
+      /**
+       * This publish follows a fetch: the sources that had answered before it (`answeredSources`). Only their trailers
+       * may be told as new.
+       */
+      answered?: ReadonlySet<string>;
     } = {},
   ): 'published' | 'needs-fetch' | 'gone' {
     const profile = profiles.get(profileId);
@@ -151,18 +163,21 @@ export function createIndexer(
         : undefined,
       now: t,
     });
+    const before = notices.before(profileId, imdbId, type);
+    const print = fingerprint(profile.settings, publicUrl);
+    const overridden = overridesHash(overrides);
     inTransaction(db, () => {
       for (const token of built.tokens) tokens.issue(token.kind, token.payload);
       writer.putAnswer({
         profileId,
         imdbId,
         type,
-        fingerprint: fingerprint(profile.settings, publicUrl),
+        fingerprint: print,
         // `overrides` says which pins, hides and allows this answer was built with (absent: none).
         body: {
           name: info?.title ?? imdbId,
           items: built.items,
-          ...(overridesHash(overrides) ? { overrides: overridesHash(overrides) } : {}),
+          ...(overridden ? { overrides: overridden } : {}),
         },
         result: built.result,
         reason: built.reason,
@@ -174,6 +189,28 @@ export function createIndexer(
       });
       if (built.recentStage) titleWatch.touch(profileId, imdbId, type, info?.released);
     });
+    try {
+      notices.published({
+        profileId,
+        imdbId,
+        type,
+        before,
+        fingerprint: print,
+        overrides: overridden,
+        keys: built.served.map((s) => s.key),
+        names: built.items.map((i) => i.title),
+        known: built.served.map((s) => {
+          const languages = runs.find((r) => r.provider.id === s.providerId)?.languages;
+          if (!languages || !opts.answered) return false;
+          const row = `${s.providerId}|${languageKey(languages)}`;
+          return opts.answered.has(row) || opts.answered.has(`${row}|${s.sourceLabel}`);
+        }),
+        title: info?.title,
+        year: info?.year,
+      });
+    } catch (error) {
+      log(`trailer notice failed: ${(error as Error).message}`);
+    }
     if (opts.record && opts.record !== 'none' && built.record) {
       try {
         history.record(built.record);
@@ -199,6 +236,7 @@ export function createIndexer(
     });
     if (outcome === 'gone') return outcome;
     const ran = found as WarmFound | undefined;
+    const answered = answeredSources(reader.candidates(item.imdbId, item.type));
     if (ran) store(item.imdbId, item.type, ran);
     try {
       publish(item.profileId, item.imdbId, item.type, {
@@ -216,11 +254,12 @@ export function createIndexer(
               )
             : undefined,
         record: requested ? 'regular' : 'none',
+        answered,
       });
       // Other profiles with the same candidates (their languages and providers permitting) get their answer too.
       for (const other of profiles.list()) {
         if (other.id !== item.profileId)
-          publish(other.id, item.imdbId, item.type, { prewarm: false, record: 'none' });
+          publish(other.id, item.imdbId, item.type, { prewarm: false, record: 'none', answered });
       }
     } catch (error) {
       log(`publish ${item.imdbId} failed: ${(error as Error).message}`);
@@ -378,7 +417,10 @@ export function createIndexer(
       scheduler.enqueue(row.profileId, row.imdbId, row.type, PRIORITY.refresh);
       titleWatch.done(row, stageOf(titleWatch.released(row), now()) === 'recent');
     }
-    return due.length;
+    // Titles a person watches are refreshed daily, however old they are.
+    const followed = watched.takeDue();
+    for (const row of followed) scheduler.enqueue(row.profileId, row.imdbId, row.type, PRIORITY.refresh);
+    return due.length + followed.length;
   }
 
   return {

@@ -119,6 +119,19 @@ const schema = z.object({
   // Alerts. Telegram is optional and off unless both are set; nothing else sends anything.
   TELEGRAM_BOT_TOKEN: z.string().default(''),
   TELEGRAM_CHAT_ID: z.string().default(''),
+  /**
+   * Private hosts a notification address set up in the UI may point to (`ntfy,192.168.1.10`, `*.home.arpa`). Everything
+   * else must be a public https address.
+   */
+  OUTBOUND_ALLOWED_PRIVATE_HOSTS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean),
+    ),
   /** A provider failing without a success for this many minutes raises an alert. */
   ALERT_PROVIDER_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
   /** The same alert is not sent again within this many hours. */
