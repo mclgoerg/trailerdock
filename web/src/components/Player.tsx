@@ -98,7 +98,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // The element that opened the player and what holds it: focus goes back there when the element itself is gone.
+  const opener = useRef<Element[]>([]);
   const open = useCallback((next: PlaySpec) => {
+    if (!dialog.current?.open) {
+      opener.current = [];
+      for (let el = document.activeElement; el && el !== document.body; el = el.parentElement)
+        opener.current.push(el);
+    }
     setSpec(next);
     setPlaying({ url: next.url, container: next.container, key: next.target?.key });
   }, []);
@@ -240,6 +247,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const close = () => {
     dialog.current?.close();
   };
+  /** The browser puts the focus back on the opener; without it (hidden trailer, list reloaded) it would fall to the page. */
+  const keepFocus = () => {
+    // At the close event the focus may still sit on a button inside the closed dialog.
+    const now = document.activeElement;
+    if (now && now !== document.body && !dialog.current?.contains(now)) return;
+    const near = opener.current.find((el) => el.isConnected);
+    const target =
+      near?.querySelector<HTMLElement>('button:not([disabled]), a[href]') ??
+      document.querySelector<HTMLElement>('main');
+    if (target?.tagName === 'MAIN') target.tabIndex = -1;
+    target?.focus();
+  };
   const value = useMemo(() => open, [open]);
 
   const name = spec?.target?.name ?? spec?.title;
@@ -259,6 +278,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           stop();
           setPlaying(undefined);
           setSpec(undefined);
+          keepFocus();
         }}
         onClick={(e) => {
           if (e.target === dialog.current) close();

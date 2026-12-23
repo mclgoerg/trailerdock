@@ -12,7 +12,13 @@ import {
 } from '../src/selection/curation.js';
 import { selectTrailers, type SelectionSettings } from '../src/selection/select.js';
 import { DEFAULT_SETTINGS } from '../src/settings/schema.js';
-import { NO_OVERRIDES, overridesHash, type TitleOverrides } from '../src/title-overrides.js';
+import { createTitleMarks, MAX_MARKS } from '../src/title-marks.js';
+import {
+  createTitleOverrides,
+  NO_OVERRIDES,
+  overridesHash,
+  type TitleOverrides,
+} from '../src/title-overrides.js';
 import { foundTrailers } from '../src/title-page.js';
 import {
   afterRemoval,
@@ -22,7 +28,14 @@ import {
   itemLabels,
   languageMarked,
 } from '../web/src/lib/player-list.js';
-import { blockedCopy, markedSentence, markText, plainReason } from '../web/src/lib/title.js';
+import {
+  ALL_HIDDEN,
+  blockedCopy,
+  hiddenSentence,
+  markedSentence,
+  markText,
+  plainReason,
+} from '../web/src/lib/title.js';
 import { createApiHarness } from './helpers/config-api.js';
 
 const base: SelectionSettings = {
@@ -310,5 +323,71 @@ describe('player list helpers', () => {
       /You marked the language of the Plex/,
     );
     expect(markedSentence({ key: 'k2', source: 'Plex' }, ['k1'])).toBeUndefined();
+  });
+});
+
+describe('a hidden trailer and its copies', () => {
+  const pair = (partial: Partial<Candidate> = {}) => {
+    const a = cand({ durationSec: 100, ...partial });
+    return [a, cand({ durationSec: 100, providerId: 'plex', ...partial })] as const;
+  };
+
+  it('are not brought back by the last resort', () => {
+    const [a, copy] = pair();
+    const settings = { ...base, unknownLanguageLastResort: true };
+    const o = marks({ hidden: [a], wrongLanguage: [a] });
+    expect(ids(selectTrailers([a, copy], settings, 'movie', o))).toEqual([]);
+  });
+
+  it('are not brought back by "use it anyway" or a pin', () => {
+    const [a, copy] = pair({ audio: audio('fr') });
+    expect(ids(selectTrailers([a, copy], base, 'movie', marks({ hidden: [a], use: [copy] })))).toEqual([]);
+    const o = pinned(copy, marks({ hidden: [a] }));
+    expect(ids(selectTrailers([a, copy], base, 'movie', o))).toEqual([]);
+    const found = foundTrailers([a, copy], { ...DEFAULT_SETTINGS }, 'movie', marks({ hidden: [a] }));
+    expect(found).toHaveLength(1);
+    expect(blockedCopy(found[0]!.reason)).toBe(true);
+  });
+
+  it('what the page says when hides left nothing', () => {
+    const row = { playable: true, language: 'de', reason: 'language de not wanted' };
+    expect(hiddenSentence([row])).toBe(ALL_HIDDEN);
+    expect(hiddenSentence([{ ...row, language: '??' }])).toMatch(/unknown language is listed below/);
+    expect(hiddenSentence([{ ...row, language: '??', reason: 'hidden by you' }])).toBe(ALL_HIDDEN);
+    expect(hiddenSentence([{ ...row, marks: ['wrong-title'] }])).toMatch(/hid or marked/);
+  });
+});
+
+describe('the routes keep hide, pin and "not this title" consistent', { timeout: 30_000 }, () => {
+  const ID = 'tt33764258';
+
+  async function open() {
+    const world = await t.open();
+    await world.services.ids(ID, 'movie');
+    await t.meta(ID);
+    const served = (await t.api('GET', `/api/answers/movie/${ID}`)).body as { items: { key: string }[] };
+    const key = served.items[0]!.key;
+    const base = `${world.profileId}/movie/${ID}`;
+    const rows = () => ({
+      marks: createTitleMarks(world.services.db).list(world.profileId, ID, 'movie'),
+      hidden: createTitleOverrides(world.services.db).get(world.profileId, ID, 'movie').hidden,
+    });
+    return { world, key, marks: `/api/title-marks/${base}`, overrides: `/api/title-overrides/${base}`, rows };
+  }
+
+  it('a pin takes "not this title" away', async () => {
+    const w = await open();
+    await t.api('PUT', w.marks, { key: w.key, mark: 'wrong-title' });
+    expect((await t.api('PUT', w.overrides, { action: 'pin', key: w.key })).res.statusCode).toBe(200);
+    expect(w.rows().marks).toEqual([]);
+  });
+
+  it('a refused "use" leaves the hide in place', async () => {
+    const w = await open();
+    await t.api('PUT', w.overrides, { action: 'hide', key: w.key });
+    const store = createTitleMarks(w.world.services.db);
+    for (let i = 0; i < MAX_MARKS; i += 1) store.set(w.world.profileId, ID, 'movie', `k1:${i}`, 'use');
+    expect((await t.api('PUT', w.marks, { key: w.key, mark: 'use' })).res.statusCode).toBe(409);
+    expect(w.rows().hidden).toEqual([w.key]);
   });
 });

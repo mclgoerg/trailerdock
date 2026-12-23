@@ -16,9 +16,9 @@ import { absoluteTime, NONE_REASON_LABEL, relativeTime, whySentence } from '../l
 import { languageName } from '../lib/lang';
 import { backdropUrl, logoUrl } from '../lib/media';
 import {
-  ALL_HIDDEN,
   blockedCopy,
   dateSpan,
+  hiddenSentence,
   markedSentence,
   markText,
   nextCheck,
@@ -313,7 +313,7 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
     : !served
       ? 'The sources have been asked, but no answer is published for this profile yet.'
       : !first && hidden.length && served.reason !== 'removed_by_you'
-        ? ALL_HIDDEN
+        ? hiddenSentence(info.found)
         : !first && NONE_REASON_LABEL[served.reason]
           ? `${NONE_REASON_LABEL[served.reason]}.`
           : (markedSentence(first, wrongLanguage) ??

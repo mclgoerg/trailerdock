@@ -3,7 +3,7 @@ import { qualityLabel } from './format.js';
 import { languageName } from './lang.js';
 
 /** The parts of a served trailer the helpers read. */
-interface Item {
+export interface ListItem {
   title: string;
   url: string;
   season?: number;
@@ -11,6 +11,7 @@ interface Item {
   source?: string;
   height?: number;
   key?: string;
+  container?: 'hls' | 'mp4' | 'webm';
 }
 
 /** The kind and number in a stream name (`S1 · Preview · EN · Filmstarts` → `Preview`). */
@@ -21,7 +22,7 @@ function kindOf(name: string): string {
 }
 
 /** The words under each thumbnail: the season, plus the kind where one season has several. */
-export function itemLabels(items: Item[]): string[] {
+export function itemLabels(items: ListItem[]): string[] {
   const perSeason = new Map<number, number>();
   for (const i of items)
     if (i.season !== undefined) perSeason.set(i.season, (perSeason.get(i.season) ?? 0) + 1);
@@ -31,11 +32,11 @@ export function itemLabels(items: Item[]): string[] {
   });
 }
 
-export const itemLanguage = (item: Pick<Item, 'language'>): string =>
+export const itemLanguage = (item: Pick<ListItem, 'language'>): string =>
   !item.language || item.language === '??' ? 'Language unknown' : languageName(item.language.toLowerCase());
 
 /** `Season 1 preview · English · Filmstarts · 720p` */
-export function infoLine(item: Item): string {
+export function infoLine(item: ListItem): string {
   const kind = kindOf(item.title);
   return [
     item.season === undefined ? kind : `Season ${item.season} ${kind.toLowerCase()}`,
@@ -51,7 +52,7 @@ export function infoLine(item: Item): string {
 const stable = (url: string): string => url.replace(/([?&])expire=\d+&?/, '$1').replace(/[?&]$/, '');
 
 /** Where the trailer that was opened is in the list; -1 when the answer served now does not hold it. */
-export function findItem(items: Item[], opened: { url: string; key?: string }): number {
+export function findItem(items: ListItem[], opened: { url: string; key?: string }): number {
   const exact = items.findIndex((i) => i.url === opened.url);
   if (exact >= 0) return exact;
   const keyed = opened.key ? items.findIndex((i) => i.key === opened.key) : -1;
@@ -62,7 +63,7 @@ export function findItem(items: Item[], opened: { url: string; key?: string }): 
  * What plays after the current trailer left the list: the next one of the old order that is still there, else the one
  * before it, else whatever the new list starts with. -1 when the new list is empty.
  */
-export function afterRemoval(before: Item[], current: number, after: Item[]): number {
+export function afterRemoval(before: ListItem[], current: number, after: ListItem[]): number {
   const order = [...before.slice(current + 1), ...before.slice(0, Math.max(0, current)).reverse()];
   for (const old of order) {
     const at = after.findIndex((i) => (old.key ? i.key === old.key : i.url === old.url));

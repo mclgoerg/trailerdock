@@ -91,6 +91,23 @@ export function nextCheck(
 /** Said instead of "no trailer" when the person's hides are why nothing is served. */
 export const ALL_HIDDEN = 'You hid every trailer that could be served.';
 
+/** Why nothing is served for a title with hidden trailers, from what "Found, not used" lists. */
+export function hiddenSentence(
+  found: {
+    marks?: string[];
+    gone?: boolean;
+    playable: boolean;
+    language: string | null;
+    reason: string | null;
+  }[],
+): string {
+  if (found.some((f) => f.marks && !f.gone))
+    return 'Nothing is served: you hid or marked trailers of this title.';
+  if (found.some((f) => f.playable && f.language === '??' && !blockedCopy(f.reason)))
+    return 'Nothing is served since you hid trailers. One of unknown language is listed below.';
+  return ALL_HIDDEN;
+}
+
 /** The text of an empty "Found, not used". */
 export function nothingFound(indexed: boolean, served: number, hidden: number): string {
   if (!indexed) return 'Nothing has been looked up yet.';
@@ -121,9 +138,9 @@ export function markText(row: MarkedRow): string {
   return row.served ? `${said}. Still served, as language unknown` : said;
 }
 
-/** A copy of a "Not this title" trailer: "Use it anyway" would do nothing for it. */
+/** A copy of a hidden or "Not this title" trailer: "Use it anyway" would do nothing for it. */
 export const blockedCopy = (reason: string | null): boolean =>
-  !!reason?.startsWith('copy of one marked by you: not this title');
+  reason === 'hidden by you' || !!reason?.startsWith('copy of one marked by you: not this title');
 
 /**
  * Said instead of "no source states its language" when the trailer that plays first is unknown because a person marked it;

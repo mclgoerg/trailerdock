@@ -4,7 +4,6 @@ import {
   candidateKey,
   distrusted,
   HIDDEN_REASON,
-  hiddenTwin,
   listable,
   marked,
   pickLastResort,
@@ -349,10 +348,10 @@ export function selectTrailers(
   const qualified: Qualified[] = [];
   let youtubeHit = false;
 
-  const hidden = new Set(curation?.hidden);
-  const hiddenFiles = candidates.filter((c) => hidden.has(candidateKey(c)));
+  // Hidden files and their copies, by index: no later rule (pin, last resort, "use it anyway") brings one back.
+  const hidden = marked(stored, curation?.hidden);
   for (const [index, candidate] of candidates.entries()) {
-    if (hidden.has(candidateKey(candidate)) || (hiddenFiles.length && hiddenTwin(candidate, hiddenFiles))) {
+    if (hidden.has(index)) {
       reasons.set(index, HIDDEN_REASON);
       continue;
     }
@@ -486,12 +485,12 @@ export function selectTrailers(
   // and an empty answer may get the one trailer whose language is unknown.
   const cap =
     type === 'series' ? (settings.maxTrailersSeries ?? DEFAULT_MAX_TRAILERS_SERIES) : settings.maxTrailers;
-  const pin = curation?.pin && !hidden.has(curation.pin) ? curation.pin : undefined;
+  const pin = curation?.pin;
   let limited = chosen;
   if (pin) {
     const already = chosen.find((q) => candidateKey(q.candidate) === pin);
     const pinned = candidates.flatMap((c, index) =>
-      c.url && candidateKey(c) === pin && !otherTitle.has(index) ? [index] : [],
+      c.url && candidateKey(c) === pin && !hidden.has(index) && !otherTitle.has(index) ? [index] : [],
     );
     const first = already ?? qualified.find((q) => pinned.includes(q.index));
     const entry =
@@ -525,7 +524,7 @@ export function selectTrailers(
   if (!limited.length && (settings.unknownLanguageLastResort || curation?.allowUnknown)) {
     const index = pickLastResort(
       candidates,
-      (i) => hidden.has(candidateKey(candidates[i]!)) || otherTitle.has(i),
+      (i) => hidden.has(i) || otherTitle.has(i),
       settings.preferredQuality,
       type === 'series',
     );
@@ -540,14 +539,14 @@ export function selectTrailers(
 
   // "Use it anyway" comes after everything else, so an answer without it is what it was: the trailer goes behind the others
   // and, when the list is full, takes the place of the last one, never of the first. Hide wins over it.
-  const use = (curation?.use ?? []).filter((key) => !hidden.has(key));
+  const use = curation?.use ?? [];
   if (use.length) {
     const listed = new Set(limited.map((q) => candidateKey(q.candidate)));
     const added: Qualified[] = [];
     for (const key of use) {
       if (listed.has(key)) continue;
       const matches = candidates.flatMap((c, i) =>
-        c.url && candidateKey(c) === key && !otherTitle.has(i) ? [i] : [],
+        c.url && candidateKey(c) === key && !hidden.has(i) && !otherTitle.has(i) ? [i] : [],
       );
       // Another source may list the same file with a usable label: that copy goes in, as for a pin.
       const index = matches.find((i) => qualified.some((q) => q.index === i)) ?? matches[0];

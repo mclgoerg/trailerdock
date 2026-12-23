@@ -78,8 +78,8 @@ export function createTitleOverrides(db: Db) {
     },
 
     /**
-     * Sets one override. A pin replaces the title's earlier pin; pinning a trailer takes its hide away and hiding it takes
-     * its pin away, so the two never disagree. Returns false when the hide limit is reached.
+     * Sets one override. A pin replaces the title's earlier pin; pinning a trailer takes its hide and "not this title" away,
+     * and hiding it takes its pin away, so they never disagree. Returns false when the hide limit is reached.
      */
     set(
       profileId: string,
@@ -98,6 +98,7 @@ export function createTitleOverrides(db: Db) {
           db.prepare(
             "DELETE FROM title_overrides WHERE profile_id = ? AND imdb_id = ? AND type = ? AND action = 'hide' AND candidate_key = ?",
           ).run(...where, key);
+          marks.remove(profileId, imdbId, type, key, 'wrong-title');
         } else if (action === 'hide') {
           db.prepare(
             "DELETE FROM title_overrides WHERE profile_id = ? AND imdb_id = ? AND type = ? AND action = 'pin' AND candidate_key = ?",

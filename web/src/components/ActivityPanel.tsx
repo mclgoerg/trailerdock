@@ -3,6 +3,7 @@ import { api, type ApiError } from '../lib/api';
 import { attentionItems, changeLabel, type ActivityReport, type ActivityTrailer } from '../lib/activity';
 import { relativeTime } from '../lib/format';
 import { stripPrivateUse } from '../lib/insights';
+import { onTitleChanged } from '../lib/title-events';
 import { Link } from '../router';
 import { Icon } from './Icon';
 import { NotifyPanel } from './NotifyPanel';
@@ -32,7 +33,11 @@ export function ActivityPanel() {
   useEffect(() => {
     load();
     const t = setInterval(load, 30_000);
-    return () => clearInterval(t);
+    const off = onTitleChanged(undefined, load);
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, [load]);
 
   /** Plays what is served now; the event only says that something was found. */

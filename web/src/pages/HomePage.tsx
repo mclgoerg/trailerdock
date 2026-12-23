@@ -5,11 +5,13 @@ import { countOf, groupByTitle, percentOf, sparkHeights, type HomeReport } from 
 import { stripPrivateUse } from '../lib/insights';
 import { languageName } from '../lib/lang';
 import { splitUpcoming, type ReleasesData } from '../lib/library';
+import { findItem } from '../lib/player-list';
+import { onTitleChanged } from '../lib/title-events';
 import { backdropUrl, langBadge, posterUrl, providerName } from '../lib/media';
 import type { DeliveredItem, Stats } from '../lib/types';
 import { Icon, RESULT_META } from '../components/Icon';
 import { UpcomingCard } from '../components/LibraryCards';
-import { usePlayer, type PlaySpec } from '../components/Player';
+import { usePlayer, useToast, type PlaySpec } from '../components/Player';
 import { Link } from '../router';
 
 const REFRESH_MS = 30_000;
@@ -34,8 +36,39 @@ function playSpecFor(item: DeliveredItem): PlaySpec {
   };
 }
 
-function Tile({ item, showProfile }: { item: DeliveredItem; showProfile: boolean }) {
+/**
+ * Home's lists are cached or show what was delivered back then, so a trailer is looked up when it is played: one that was
+ * hidden or marked since does not open again.
+ */
+function usePlayServed(): (spec: PlaySpec) => void {
   const play = usePlayer();
+  const toast = useToast();
+  return useCallback(
+    (spec: PlaySpec) => {
+      const t = spec.target!;
+      void api
+        .answer(t.type, t.imdbId, t.profileId)
+        .catch(() => undefined)
+        .then((served) => {
+          if (!served) return play(spec);
+          const item = served.items[Math.max(0, findItem(served.items, spec))];
+          if (!item) return toast(`No trailer is served for ${t.name} right now`);
+          const same = findItem([item], spec) === 0;
+          play({
+            ...spec,
+            url: item.url,
+            container: item.container,
+            summary: same ? spec.summary : item.title,
+            target: { ...t, key: item.key },
+          });
+        });
+    },
+    [play, toast],
+  );
+}
+
+function Tile({ item, showProfile }: { item: DeliveredItem; showProfile: boolean }) {
+  const play = usePlayServed();
   const [broken, setBroken] = useState(false);
   const name = item.title ?? item.imdbId;
   return (
@@ -92,7 +125,7 @@ function newSpec(n: NewTrailer, profileId: string): PlaySpec | undefined {
 const lookupLink = (n: NewTrailer) => `/history?lookup=${n.imdbId}&type=${n.type}`;
 
 function NewTile({ n, profileId }: { n: NewTrailer; profileId: string }) {
-  const play = usePlayer();
+  const play = usePlayServed();
   const [broken, setBroken] = useState(false);
   const name = stripPrivateUse(n.title ?? n.imdbId);
   const spec = newSpec(n, profileId);
@@ -186,7 +219,7 @@ function Kpis({ home }: { home: HomeReport }) {
 }
 
 export function HomePage() {
-  const play = usePlayer();
+  const play = usePlayServed();
   const [stats, setStats] = useState<Stats>();
   const [home, setHome] = useState<HomeReport>();
   const [releases, setReleases] = useState<ReleasesData>();
@@ -212,7 +245,11 @@ export function HomePage() {
   useEffect(() => {
     void load();
     const t = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(t);
+    const off = onTitleChanged(undefined, () => void load());
+    return () => {
+      window.clearInterval(t);
+      off();
+    };
   }, [load]);
 
   // Hero: the newest trailer the index found. Without one (a fresh index), the latest delivery to AIOMetadata.

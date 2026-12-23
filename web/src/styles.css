@@ -4630,6 +4630,14 @@ h3.group {
   font-style: normal;
   font-weight: 700;
 }
+.p-pic i.pref {
+  background: #63f3c3;
+  color: #06140f;
+}
+.p-pic i.fill {
+  background: #ffcb82;
+  color: #1c1200;
+}
 .p-strip b {
   display: block;
   padding: 4px 2px 0;
@@ -4692,5 +4700,24 @@ h3.group {
   .t-mark {
     grid-column: 3;
     justify-content: flex-end;
+  }
+}
+@media (max-width: 659px) {
+  .p-acts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .p-acts > span {
+    grid-column: 1 / -1;
+  }
+  #player .p-acts .btn {
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+  /* Three buttons (the language is already unknown): the last one takes the row. */
+  .p-acts > button:last-child:nth-child(even) {
+    grid-column: 1 / -1;
   }
 }

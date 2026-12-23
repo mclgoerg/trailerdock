@@ -5,9 +5,10 @@ export const titleChanged = (imdbId: string): void => {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: imdbId }));
 };
 
+/** Without an id: any title (a page that lists several). */
 export function onTitleChanged(imdbId: string | undefined, run: () => void): () => void {
   const listener = (e: Event) => {
-    if ((e as CustomEvent<string>).detail === imdbId) run();
+    if (imdbId === undefined || (e as CustomEvent<string>).detail === imdbId) run();
   };
   window.addEventListener(EVENT, listener);
   return () => window.removeEventListener(EVENT, listener);
