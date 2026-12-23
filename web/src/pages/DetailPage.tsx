@@ -29,6 +29,8 @@ import {
 } from '../components/ServedView';
 import { Icon, ResultStatus } from '../components/Icon';
 import { usePlayer, useToast, type PlaySpec } from '../components/Player';
+import { markedSentence } from '../lib/title';
+import { onTitleChanged } from '../lib/title-events';
 import { Link, useRouter } from '../router';
 
 type Selected = {
@@ -57,24 +59,14 @@ function specFor(record: RequestRecord, s: Selected): PlaySpec {
     title: `${name} · #${s.n} · ${langBadge(s.decision.language)}`,
     url: s.output.url,
     container: c.container,
-    summary: `${s.decision.height ? `${s.decision.height}p · ` : ''}${c.sourceLabel ?? providerName(c.providerId)}${c.container === 'mp4' ? ' · MP4' : ''}`,
-    facts: [
-      { label: 'Provider', value: c.sourceLabel ?? providerName(c.providerId) },
-      {
-        label: 'Language',
-        value: `${languageName(s.decision.language)} · ${c.audio.find((a) => !a.isAudioDescription)?.evidence ?? 'unknown'}`,
-      },
-      {
-        label: 'Delivery',
-        value:
-          s.decision.mode === 'hls-trim'
-            ? 'trimmed HLS master'
-            : s.decision.mode === 'play'
-              ? 'stable redirect'
-              : 'direct URL',
-      },
-      ...(s.decision.height ? [{ label: 'Delivered', value: qualityLabel(s.decision.height) }] : []),
-    ],
+    summary: [
+      languageName(s.decision.language),
+      c.sourceLabel ?? providerName(c.providerId),
+      s.decision.height ? qualityLabel(s.decision.height) : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    target: { type: record.type, imdbId: record.imdbId, profileId: record.profileId, name },
   };
 }
 
@@ -313,6 +305,15 @@ export function DetailPage({ id }: { id: string }) {
     }
   };
 
+  // A write in the player on top of this page shows here at once.
+  const shownTitle = record && `${record.type}/${record.imdbId}/${record.profileId}`;
+  useEffect(() => {
+    if (!record) return;
+    return onTitleChanged(record.imdbId, () => {
+      api.answer(record.type, record.imdbId, record.profileId).then(setServed, () => undefined);
+    });
+  }, [shownTitle]);
+
   if (error) {
     return (
       <div className="shell page">
@@ -486,7 +487,9 @@ export function DetailPage({ id }: { id: string }) {
           <p className="why-line" id="whyLine">
             {!first && served?.reason && NONE_REASON_LABEL[served.reason]
               ? `${NONE_REASON_LABEL[served.reason]}.`
-              : sentence}
+              : ((showing === 'served'
+                  ? markedSentence(servedShown[0], served?.overrides.wrongLanguage)
+                  : undefined) ?? sentence)}
           </p>
         </div>
       </section>

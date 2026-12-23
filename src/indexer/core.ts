@@ -313,8 +313,7 @@ export function createIndexer(
     const rows = (sql: string) =>
       db.prepare(sql).all() as { profile_id: string; imdb_id: string; type: MediaType }[];
     for (const r of rows('SELECT DISTINCT profile_id, imdb_id, type FROM title_overrides')) add(r);
-    for (const r of rows("SELECT DISTINCT profile_id, imdb_id, type FROM title_marks WHERE mark = 'use'"))
-      add(r);
+    for (const r of rows('SELECT DISTINCT profile_id, imdb_id, type FROM title_marks')) add(r);
     for (const r of rows(
       "SELECT profile_id, imdb_id, type FROM idx_answers WHERE json_extract(body, '$.overrides') IS NOT NULL",
     ))

@@ -2,11 +2,17 @@ import type { Quality } from '../hls/rewrite.js';
 import type { AudioInfo, Candidate, MediaType } from '../providers/types.js';
 import {
   candidateKey,
+  distrusted,
   HIDDEN_REASON,
   hiddenTwin,
   listable,
+  marked,
   pickLastResort,
   NO_PLACE_REASON,
+  NOT_THIS_TITLE_COPY_REASON,
+  NOT_THIS_TITLE_REASON,
+  WRONG_LANGUAGE_COPY_REASON,
+  WRONG_LANGUAGE_REASON,
   USED_NOTE,
   type Curation,
 } from './curation.js';
@@ -315,11 +321,17 @@ function perSeason(
  * limit, result class. Every candidate ends with exactly one decision entry.
  */
 export function selectTrailers(
-  candidates: Candidate[],
+  stored: Candidate[],
   settings: SelectionSettings,
   type?: MediaType,
   curation?: Curation,
 ): SelectionResult {
+  // What a person marked: another title's trailer never takes part, a wrong language is no language.
+  const otherTitle = marked(stored, curation?.wrongTitle);
+  const wrongLanguage = marked(stored, curation?.wrongLanguage);
+  const candidates = wrongLanguage.size
+    ? stored.map((c, i) => (wrongLanguage.has(i) ? distrusted(c) : c))
+    : stored;
   const fill = type === 'series' && settings.fillMissingSeasons === true;
   const original = fill ? candidates.find((c) => c.originalLanguage)?.originalLanguage : undefined;
   const wanted = [
@@ -342,6 +354,14 @@ export function selectTrailers(
   for (const [index, candidate] of candidates.entries()) {
     if (hidden.has(candidateKey(candidate)) || (hiddenFiles.length && hiddenTwin(candidate, hiddenFiles))) {
       reasons.set(index, HIDDEN_REASON);
+      continue;
+    }
+    if (otherTitle.has(index)) {
+      reasons.set(index, otherTitle.get(index) ? NOT_THIS_TITLE_REASON : NOT_THIS_TITLE_COPY_REASON);
+      continue;
+    }
+    if (wrongLanguage.has(index) && candidate.url) {
+      reasons.set(index, wrongLanguage.get(index) ? WRONG_LANGUAGE_REASON : WRONG_LANGUAGE_COPY_REASON);
       continue;
     }
     const verdict = classify(index, candidate, wanted, classifying);
@@ -470,19 +490,21 @@ export function selectTrailers(
   let limited = chosen;
   if (pin) {
     const already = chosen.find((q) => candidateKey(q.candidate) === pin);
-    const stored = candidates.flatMap((c, index) => (c.url && candidateKey(c) === pin ? [index] : []));
-    const first = already ?? qualified.find((q) => stored.includes(q.index));
+    const pinned = candidates.flatMap((c, index) =>
+      c.url && candidateKey(c) === pin && !otherTitle.has(index) ? [index] : [],
+    );
+    const first = already ?? qualified.find((q) => pinned.includes(q.index));
     const entry =
       first ??
-      (stored.length
+      (pinned.length
         ? (() => {
-            const verdict = classify(stored[0]!, candidates[stored[0]!]!, wanted, {
+            const verdict = classify(pinned[0]!, candidates[pinned[0]!]!, wanted, {
               ...settings,
               fallbackEnabled: true,
             });
             return 'qualified' in verdict
               ? verdict.qualified
-              : listable(stored[0]!, candidates[stored[0]!]!, wanted.length);
+              : listable(pinned[0]!, candidates[pinned[0]!]!, wanted.length);
           })()
         : undefined);
     if (entry) {
@@ -503,7 +525,7 @@ export function selectTrailers(
   if (!limited.length && (settings.unknownLanguageLastResort || curation?.allowUnknown)) {
     const index = pickLastResort(
       candidates,
-      (i) => hidden.has(candidateKey(candidates[i]!)),
+      (i) => hidden.has(candidateKey(candidates[i]!)) || otherTitle.has(i),
       settings.preferredQuality,
       type === 'series',
     );
@@ -524,7 +546,9 @@ export function selectTrailers(
     const added: Qualified[] = [];
     for (const key of use) {
       if (listed.has(key)) continue;
-      const matches = candidates.flatMap((c, i) => (c.url && candidateKey(c) === key ? [i] : []));
+      const matches = candidates.flatMap((c, i) =>
+        c.url && candidateKey(c) === key && !otherTitle.has(i) ? [i] : [],
+      );
       // Another source may list the same file with a usable label: that copy goes in, as for a pin.
       const index = matches.find((i) => qualified.some((q) => q.index === i)) ?? matches[0];
       if (index === undefined) continue;
@@ -549,7 +573,7 @@ export function selectTrailers(
   const labelOf = (q: Qualified): SourceLabel => labels.get(q.index) ?? parseLabel(q.candidate.title);
   // The last resort does not fill seasons: an unknown-language trailer is listed for the title, whatever its title says.
   const seasonIn = (q: Qualified): number | undefined =>
-    q.evidence === 'unknown' && q.note !== USED_NOTE
+    q.evidence === 'unknown' && q.note !== USED_NOTE && !wrongLanguage.has(q.index)
       ? undefined
       : type === 'series'
         ? labelOf(q).season

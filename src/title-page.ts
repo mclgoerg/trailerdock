@@ -8,7 +8,12 @@ import { runsFor } from './indexer/runs.js';
 import { createIndexReader } from './indexer/store.js';
 import type { Registry } from './providers/index.js';
 import type { Candidate, MediaType } from './providers/types.js';
-import { candidateKey, listable } from './selection/curation.js';
+import {
+  candidateKey,
+  listable,
+  UNKNOWN_LANGUAGE,
+  WRONG_LANGUAGE_COPY_REASON,
+} from './selection/curation.js';
 import { selectTrailers } from './selection/select.js';
 import type { Settings } from './settings/schema.js';
 import type { TitleOverrides } from './title-overrides.js';
@@ -32,11 +37,15 @@ export interface FoundTrailer {
   reason: string | null;
   /** Marked, but no stored answer of any source holds it any more. */
   gone?: boolean;
+  /** What a person marked as wrong about this file; absent when nothing. */
+  marks?: ('wrong-language' | 'wrong-title')[];
+  /** In the answer although it is marked (a pin, "use it anyway" or the last resort). */
+  served?: boolean;
 }
 
 /**
  * Every trailer the index holds that the rules do not serve, one row per file, plus the marked ones (so a mark can be
- * taken back where it was set). Hidden trailers have their own list. The order is the stored one, so a mark does not move a
+ * taken back where it was set). Hidden trailers have their own list, unless they are also marked. The order is the stored one, so a mark does not move a
  * row. `stored` is everything the index holds for the title, also from sources and languages the profile does not use now.
  */
 export function foundTrailers(
@@ -62,24 +71,36 @@ export function foundTrailers(
   }
   const used = new Set(overrides.use);
   const hidden = new Set(overrides.hidden);
-  const row = (key: string, c: Candidate, reason: string | null): FoundTrailer => ({
-    key,
-    title: c.title ?? null,
-    source: c.sourceLabel ?? c.providerId,
-    language: listable(0, c, 0).language ?? null,
-    height: c.height ?? null,
-    thumbnail: c.thumbnail ?? null,
-    playable: !!c.url,
-    used: used.has(key),
-    reason,
-  });
+  const wrongLanguage = new Set(overrides.wrongLanguage);
+  const wrongTitle = new Set(overrides.wrongTitle);
+  const marksOf = (key: string): NonNullable<FoundTrailer['marks']> => [
+    ...(wrongLanguage.has(key) ? ['wrong-language' as const] : []),
+    ...(wrongTitle.has(key) ? ['wrong-title' as const] : []),
+  ];
+  const row = (key: string, c: Candidate, reason: string | null): FoundTrailer => {
+    const marks = marksOf(key);
+    const unknown = marks.includes('wrong-language') || reason === WRONG_LANGUAGE_COPY_REASON;
+    return {
+      key,
+      title: c.title ?? null,
+      source: c.sourceLabel ?? c.providerId,
+      language: unknown ? UNKNOWN_LANGUAGE : (listable(0, c, 0).language ?? null),
+      height: c.height ?? null,
+      thumbnail: c.thumbnail ?? null,
+      playable: !!c.url,
+      used: used.has(key),
+      reason,
+      ...(marks.length ? { marks } : {}),
+      ...(marks.length && served.has(key) ? { served: true } : {}),
+    };
+  };
   const rows: FoundTrailer[] = [];
   for (const [key, c] of first) {
-    if (hidden.has(key) || (served.has(key) && !used.has(key))) continue;
+    if (!marksOf(key).length && (hidden.has(key) || (served.has(key) && !used.has(key)))) continue;
     rows.push(row(key, c, served.has(key) ? null : (reasons.get(key) ?? null)));
   }
-  for (const key of used) {
-    if (first.has(key) || hidden.has(key)) continue;
+  for (const key of new Set([...used, ...wrongLanguage, ...wrongTitle])) {
+    if (first.has(key) || (hidden.has(key) && !marksOf(key).length)) continue;
     const elsewhere = stored.find((c) => candidateKey(c) === key);
     rows.push(
       elsewhere
@@ -92,9 +113,10 @@ export function foundTrailers(
             height: null,
             thumbnail: null,
             playable: false,
-            used: true,
+            used: used.has(key),
             reason: null,
             gone: true,
+            ...(marksOf(key).length ? { marks: marksOf(key) } : {}),
           },
     );
   }

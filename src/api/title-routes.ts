@@ -82,8 +82,11 @@ export function registerTitleRoutes(
               issues: [{ path: 'key', message: 'not a playable trailer of this title' }],
             });
           const ok = await retryBusy(() => {
-            // Using a trailer takes its hide away, so the two never disagree.
-            if (body.mark === 'use') overridesWrite.remove(profileId, imdbId, type, 'hide', body.key);
+            // Using a trailer takes its hide and "not this title" away, so they never disagree.
+            if (body.mark === 'use') {
+              overridesWrite.remove(profileId, imdbId, type, 'hide', body.key);
+              marks.remove(profileId, imdbId, type, body.key, 'wrong-title');
+            }
             return marks.set(profileId, imdbId, type, body.key, body.mark);
           });
           if (!ok) return reply.code(409).send({ error: 'too many marked trailers' });

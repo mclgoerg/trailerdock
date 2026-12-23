@@ -15,7 +15,18 @@ import { api, type ApiError } from '../lib/api';
 import { absoluteTime, NONE_REASON_LABEL, relativeTime, whySentence } from '../lib/format';
 import { languageName } from '../lib/lang';
 import { backdropUrl, logoUrl } from '../lib/media';
-import { ALL_HIDDEN, dateSpan, nextCheck, nothingFound, plainReason, shortDate } from '../lib/title';
+import {
+  ALL_HIDDEN,
+  blockedCopy,
+  dateSpan,
+  markedSentence,
+  markText,
+  nextCheck,
+  nothingFound,
+  plainReason,
+  shortDate,
+} from '../lib/title';
+import { onTitleChanged } from '../lib/title-events';
 import type { ServedAnswer, TitleInfo } from '../lib/types';
 import { Link } from '../router';
 
@@ -29,11 +40,13 @@ function FoundRow({
   busy,
   onUse,
   onUndo,
+  onUnmark,
 }: {
   f: Found;
   busy: boolean;
   onUse: () => void;
   onUndo: () => void;
+  onUnmark: () => void;
 }) {
   const [broken, setBroken] = useState(false);
   const language = f.language === '??' ? 'Language unknown' : f.language && badgeName(f.language);
@@ -57,20 +70,37 @@ function FoundRow({
         <small>{[f.source, language, f.height ? `${f.height}p` : ''].filter(Boolean).join(' · ')}</small>
         <small>
           {f.used && !f.reason && <em>Added by you</em>}
-          {f.reason && plainReason(f.reason, f.language)}
+          {f.marks ? (
+            <>
+              {f.used && !f.reason && ' · '}
+              {markText(f)}
+            </>
+          ) : (
+            f.reason && plainReason(f.reason, f.language)
+          )}
         </small>
       </div>
-      {f.used ? (
-        <button type="button" className="btn quiet" disabled={busy} onClick={onUndo}>
-          Stop using
-        </button>
-      ) : (
-        f.playable && (
-          <button type="button" className="btn quiet" disabled={busy} onClick={onUse}>
-            Use it anyway
+      <div className="t-mark">
+        {f.marks && (
+          <button type="button" className="btn quiet" disabled={busy} onClick={onUnmark}>
+            Undo mark
           </button>
-        )
-      )}
+        )}
+        {f.used ? (
+          <button type="button" className="btn quiet" disabled={busy} onClick={onUndo}>
+            Stop using
+          </button>
+        ) : (
+          f.playable &&
+          !f.served &&
+          !f.marks?.includes('wrong-title') &&
+          !blockedCopy(f.reason) && (
+            <button type="button" className="btn quiet" disabled={busy} onClick={onUse}>
+              Use it anyway
+            </button>
+          )
+        )}
+      </div>
     </li>
   );
 }
@@ -200,6 +230,9 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
       );
   });
 
+  // A write in the player on top of this page shows here at once.
+  useEffect(() => onTitleChanged(imdbId, () => void load().catch(() => undefined)), [imdbId, load]);
+
   if (error) {
     return (
       <div className="shell page">
@@ -218,7 +251,9 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
     : [];
   const first = shown[0];
   const hidden = served?.overrides.hidden ?? [];
-  const unused = info.found.filter((f) => !f.used).length;
+  const unused = info.found.filter((f) => !f.used && !f.served).length;
+  const marked = info.found.some((f) => f.marks);
+  const wrongLanguage = served?.overrides.wrongLanguage;
 
   /**
    * The list is read at once as well: a title without a published answer has nothing to wait for, and it says whether a
@@ -236,6 +271,12 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
         !on ? 'No longer used' : full ? 'Marked, but the list is full' : 'Added: it plays after the others',
     );
   };
+
+  const unmark = (f: Found) =>
+    void curate(async () => {
+      for (const m of f.marks ?? []) await api.clearTitleMark(target, f.key, m);
+      await load();
+    }, 'Mark removed');
 
   async function refresh() {
     setAsking(true);
@@ -271,11 +312,12 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
     ? 'This title is not in your index yet. It is added when your client asks for it, or ask the sources now.'
     : !served
       ? 'The sources have been asked, but no answer is published for this profile yet.'
-      : !first && hidden.length
+      : !first && hidden.length && served.reason !== 'removed_by_you'
         ? ALL_HIDDEN
         : !first && NONE_REASON_LABEL[served.reason]
           ? `${NONE_REASON_LABEL[served.reason]}.`
-          : whySentence({
+          : (markedSentence(first, wrongLanguage) ??
+            whySentence({
               result: served.result,
               wanted: languageName(served.settings.preferredLanguage.split('-')[0]!),
               chosen: first && {
@@ -291,7 +333,7 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
               })),
               latestSeasonFirst: served.settings.latestSeasonFirst,
               fallbackEnabled: served.settings.fallbackEnabled,
-            });
+            }));
 
   return (
     <>
@@ -407,6 +449,7 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
                     busy={curating}
                     onUse={() => mark(f.key, true)}
                     onUndo={() => mark(f.key, false)}
+                    onUnmark={() => unmark(f)}
                   />
                 ))}
               </ul>
@@ -426,7 +469,7 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
           <ClientList
             title={name}
             shown={shown}
-            curated={hidden.length > 0 || !!served?.overrides.pin || used.size > 0}
+            curated={hidden.length > 0 || !!served?.overrides.pin || used.size > 0 || marked}
           />
         )}
       </div>

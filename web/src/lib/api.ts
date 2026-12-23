@@ -1,3 +1,4 @@
+import type { TitleMark } from '../../../src/title-marks';
 import type { ActivityReport, NotifyView } from './activity';
 import type { GapsReport } from './gaps';
 import type { ProviderStats } from './providers';
@@ -132,10 +133,10 @@ export const api = {
       ...(quiet ? { quiet } : {}),
     }),
   /** What the index serves now for a title; undefined when nothing is published for the profile. */
-  answer: (type: 'movie' | 'series', imdbId: string, profileId: string) =>
+  answer: (type: 'movie' | 'series', imdbId: string, profileId?: string) =>
     call<ServedAnswer>(
       'GET',
-      `/api/answers/${type}/${imdbId}?profile=${encodeURIComponent(profileId)}`,
+      `/api/answers/${type}/${imdbId}${profileId ? `?profile=${encodeURIComponent(profileId)}` : ''}`,
     ).catch((e: ApiError) => {
       if (e.status === 404) return undefined;
       throw e;
@@ -174,10 +175,10 @@ export const api = {
     ),
   refreshTitle: (type: 'movie' | 'series', imdbId: string, profileId: string) =>
     call<void>('POST', `/api/title/${type}/${imdbId}/refresh`, { profileId }),
-  /** "Use it anyway" (`use`) and its undo. */
-  setTitleMark: (t: { profileId: string; type: string; imdbId: string }, key: string, mark: 'use') =>
+  /** "Use it anyway" (`use`), "Not this title" and "Other language", and their undo. */
+  setTitleMark: (t: { profileId: string; type: string; imdbId: string }, key: string, mark: TitleMark) =>
     call<void>('PUT', `/api/title-marks/${t.profileId}/${t.type}/${t.imdbId}`, { key, mark }),
-  clearTitleMark: (t: { profileId: string; type: string; imdbId: string }, key: string, mark: 'use') =>
+  clearTitleMark: (t: { profileId: string; type: string; imdbId: string }, key: string, mark: TitleMark) =>
     call<void>(
       'DELETE',
       `/api/title-marks/${t.profileId}/${t.type}/${t.imdbId}?key=${encodeURIComponent(key)}&mark=${mark}`,

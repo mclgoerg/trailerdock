@@ -40,7 +40,14 @@ export function ActivityPanel() {
     if (!data) return;
     try {
       const item = (await api.answer(t.type, t.imdbId, data.profileId))?.items[0];
-      if (item) play({ title: name, url: item.url, container: item.container, summary: item.title });
+      if (item)
+        play({
+          title: name,
+          url: item.url,
+          container: item.container,
+          summary: item.title,
+          target: { type: t.type, imdbId: t.imdbId, profileId: data.profileId, name, key: item.key },
+        });
       else toast(`No trailer is served for ${name} right now`);
     } catch (e) {
       toast((e as Error).message);
