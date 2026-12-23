@@ -7,6 +7,10 @@ const season = (n: string | undefined): string => (n ? `Season ${n}` : 'The whol
 /** The selection's decision reasons (`src/selection/select.ts`) in plain words; an unknown one is shown as it is. */
 const REASONS: [RegExp, (m: RegExpExecArray, own: string) => string][] = [
   [/^hidden by you$/, () => 'Same trailer as one you hid'],
+  [/^marked by you: not this title/, () => 'You marked it: not this title'],
+  [/^copy of one marked by you: not this title/, () => 'Same trailer as one you marked: not this title'],
+  [/^marked by you: other language/, () => 'You marked its language as wrong'],
+  [/^copy of one marked by you: other language/, () => 'Same trailer as one you marked: other language'],
   [/^(no language information|language unknown)/, () => 'No source states the language'],
   [/YouTube/, () => 'Only on YouTube: it cannot be played directly'],
   [/^multi-audio, default (\S+), not trimmable/, (m) => `Starts in ${name(m[1]!)} and cannot be switched`],
@@ -87,6 +91,23 @@ export function nextCheck(
 /** Said instead of "no trailer" when the person's hides are why nothing is served. */
 export const ALL_HIDDEN = 'You hid every trailer that could be served.';
 
+/** Why nothing is served for a title with hidden trailers, from what "Found, not used" lists. */
+export function hiddenSentence(
+  found: {
+    marks?: string[];
+    gone?: boolean;
+    playable: boolean;
+    language: string | null;
+    reason: string | null;
+  }[],
+): string {
+  if (found.some((f) => f.marks && !f.gone))
+    return 'Nothing is served: you hid or marked trailers of this title.';
+  if (found.some((f) => f.playable && f.language === '??' && !blockedCopy(f.reason)))
+    return 'Nothing is served since you hid trailers. One of unknown language is listed below.';
+  return ALL_HIDDEN;
+}
+
 /** The text of an empty "Found, not used". */
 export function nothingFound(indexed: boolean, served: number, hidden: number): string {
   if (!indexed) return 'Nothing has been looked up yet.';
@@ -99,4 +120,36 @@ export function nothingFound(indexed: boolean, served: number, hidden: number): 
   return served
     ? 'Everything the sources have is in the list above.'
     : 'The sources have no trailer for this title.';
+}
+
+type MarkedRow = {
+  marks?: ('wrong-language' | 'wrong-title')[];
+  used: boolean;
+  served?: boolean;
+  gone?: boolean;
+  reason: string | null;
+};
+
+/** What a row with a "Not this title" or "Other language" mark says. */
+export function markText(row: MarkedRow): string {
+  const hid = row.reason === 'hidden by you' ? ', and you hid it' : '';
+  if (row.marks?.includes('wrong-title')) return `You marked it: not this title${hid}`;
+  const said = `You marked its language as wrong${hid}`;
+  return row.served ? `${said}. Still served, as language unknown` : said;
+}
+
+/** A copy of a hidden or "Not this title" trailer: "Use it anyway" would do nothing for it. */
+export const blockedCopy = (reason: string | null): boolean =>
+  reason === 'hidden by you' || !!reason?.startsWith('copy of one marked by you: not this title');
+
+/**
+ * Said instead of "no source states its language" when the trailer that plays first is unknown because a person marked it;
+ * undefined otherwise.
+ */
+export function markedSentence(
+  first: { key?: string; source: string } | undefined,
+  wrongLanguage: string[] | undefined,
+): string | undefined {
+  if (!first?.key || !wrongLanguage?.includes(first.key)) return undefined;
+  return `You marked the language of the ${first.source} trailer as wrong, so it is served as language unknown.`;
 }

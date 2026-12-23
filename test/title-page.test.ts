@@ -160,13 +160,17 @@ describe('use it anyway: selection', () => {
 });
 
 describe('the marks store', () => {
-  it('stores all three marks, of which only use reaches the overrides', () => {
+  it('stores all three marks and hands each to the overrides', () => {
     const db = openDb(':memory:');
     const marks = createTitleMarks(db);
     const overrides = createTitleOverrides(db);
     marks.set('p', 'tt1', 'movie', 'k1:a', 'wrong-language', 1);
     marks.set('p', 'tt1', 'movie', 'k1:b', 'wrong-title', 2);
-    expect(overrides.get('p', 'tt1', 'movie')).toBe(NO_OVERRIDES);
+    expect(overrides.get('p', 'tt1', 'movie')).toEqual({
+      ...NO_OVERRIDES,
+      wrongLanguage: ['k1:a'],
+      wrongTitle: ['k1:b'],
+    });
     marks.set('p', 'tt1', 'movie', 'k1:a', 'use', 3);
     marks.set('p', 'tt1', 'movie', 'k1:a', 'use', 4);
     expect(marks.list('p', 'tt1', 'movie').map((m) => m.mark)).toEqual([
@@ -176,6 +180,8 @@ describe('the marks store', () => {
     ]);
     expect(overrides.get('p', 'tt1', 'movie').use).toEqual(['k1:a']);
     marks.remove('p', 'tt1', 'movie', 'k1:a', 'use');
+    marks.remove('p', 'tt1', 'movie', 'k1:a', 'wrong-language');
+    marks.remove('p', 'tt1', 'movie', 'k1:b', 'wrong-title');
     expect(overrides.get('p', 'tt1', 'movie')).toBe(NO_OVERRIDES);
     overrides.dropProfile('p');
     expect(marks.list('p', 'tt1', 'movie')).toEqual([]);

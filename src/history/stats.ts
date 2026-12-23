@@ -13,6 +13,7 @@ interface DeliveredItem {
   title?: string;
   year?: string;
   /** Profile that asked. */
+  profileId: string;
   profileName?: string;
   ts: number;
   result: 'preferred' | 'fallback';
@@ -200,7 +201,7 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
            SELECT id, MAX(ts) AS ts, imdb_id FROM requests INDEXED BY requests_stats
             WHERE ts >= ? AND result IN ('preferred', 'fallback') GROUP BY imdb_id ORDER BY ts DESC LIMIT ?
          )
-         SELECT r.id, r.ts, r.imdb_id, r.type, r.title, r.year, r.result,
+         SELECT r.id, r.ts, r.profile_id, r.imdb_id, r.type, r.title, r.year, r.result,
                 json_extract(r.output, '$.profileName') AS profileName,
                 json_extract(r.output, '$.trailerStreams[0].url') AS url,
                 json_extract(r.output, '$.trailerCount') AS trailerCount,
@@ -213,6 +214,7 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
       .all(since, RECENT_LIMIT * 4, RECENT_LIMIT) as {
       id: string;
       ts: number;
+      profile_id: string;
       imdb_id: string;
       type: 'movie' | 'series';
       title: string | null;
@@ -239,6 +241,7 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
       type: row.type,
       title: row.title ?? undefined,
       year: row.year ?? undefined,
+      profileId: row.profile_id,
       profileName: row.profileName ?? undefined,
       ts: row.ts,
       result: row.result,

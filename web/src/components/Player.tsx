@@ -18,7 +18,9 @@ import {
   ownUrlProblem,
   SECRET_LINK_MESSAGE,
 } from '../lib/player-errors';
+import { arrowStep, infoLine } from '../lib/player-list';
 import { Icon } from './Icon';
+import { TrailerPanel, useTrailerList, type Playing, type PlayTarget } from './PlayerList';
 
 export interface PlaySpec {
   title: string;
@@ -26,10 +28,10 @@ export interface PlaySpec {
   url: string;
   /** From the candidate; `/play/…` redirects, so the URL alone does not say what it is. */
   container?: 'hls' | 'mp4' | 'webm';
-  /** What the history says is delivered: shown next to what the player reports. */
-  facts?: { label: string; value: string }[];
-  /** Fallback proof line for MP4 (audio language, quality, provider) until the video reports its size. */
+  /** The info line when the answer served now does not hold the trailer (language, quality, provider). */
   summary?: string;
+  /** The title it belongs to: the player then lists its other trailers. */
+  target?: PlayTarget;
 }
 
 interface Proof {
@@ -69,13 +71,21 @@ export function describeHls(hls: Hls): {
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [spec, setSpec] = useState<PlaySpec>();
+  const [playing, setPlaying] = useState<Playing>();
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const currentThumb = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
   const [proof, setProof] = useState<Proof>({ text: '', engine: '' });
   const [problem, setProblem] = useState<string>();
   const [size, setSize] = useState<string>();
   const proofEngine = useRef<Proof['engine']>('');
+  const list = useTrailerList(spec?.target, playing, setPlaying);
+  const ended = useRef<() => void>(() => {});
+  ended.current = () => {
+    if (list.auto && list.current >= 0 && list.current < list.items.length - 1) list.step(1);
+  };
 
   const stop = useCallback(() => {
     hlsRef.current?.destroy();
@@ -88,29 +98,46 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // The element that opened the player and what holds it: focus goes back there when the element itself is gone.
+  const opener = useRef<Element[]>([]);
   const open = useCallback((next: PlaySpec) => {
-    setProof({ text: '', engine: '' });
-    setProblem(undefined);
-    setSize(undefined);
+    if (!dialog.current?.open) {
+      opener.current = [];
+      for (let el = document.activeElement; el && el !== document.body; el = el.parentElement)
+        opener.current.push(el);
+    }
     setSpec(next);
+    setPlaying({ url: next.url, container: next.container, key: next.target?.key });
   }, []);
 
   useEffect(() => {
     if (!spec) return;
-    const d = dialog.current!;
+    if (!dialog.current!.open) dialog.current!.showModal();
+  }, [spec]);
+
+  // A button that left with its trailer or at the end of the list would drop the focus out of the dialog.
+  useEffect(() => {
+    const d = dialog.current;
+    if (d?.open && !d.contains(document.activeElement)) (currentThumb.current ?? closer.current)?.focus();
+  });
+
+  useEffect(() => {
+    setProof({ text: '', engine: '' });
+    setProblem(undefined);
+    setSize(undefined);
+    if (!playing) return;
     const v = video.current!;
-    if (!d.open) d.showModal();
     let cancelled = false;
 
     /** Our own URLs explain a failure better than the player: ask them what is wrong. */
     const fail = async (generic: string) => {
       if (cancelled) return;
       let message = generic;
-      if (isOwnUrl(spec.url)) {
+      if (isOwnUrl(playing.url)) {
         try {
-          const res = await fetch(spec.url, { redirect: 'manual', cache: 'no-store' });
+          const res = await fetch(playing.url, { redirect: 'manual', cache: 'no-store' });
           const body = res.status === 404 || res.status === 502 ? await res.text().catch(() => '') : '';
-          message = ownUrlProblem(spec.url, res.status, body) ?? generic;
+          message = ownUrlProblem(playing.url, res.status, body) ?? generic;
         } catch {
           // offline or blocked: the generic message stays
         }
@@ -118,7 +145,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!cancelled) setProblem(message);
     };
 
-    if (isRedactedUrl(spec.url)) {
+    if (isRedactedUrl(playing.url)) {
       setProblem(SECRET_LINK_MESSAGE);
       return;
     }
@@ -142,18 +169,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               }
             : {
                 ...p,
-                text: `Expected: ${spec.summary ?? 'HLS'} · native HLS (this browser does not report the audio track it plays)`,
+                text: 'Native HLS (this browser does not report the audio track it plays)',
               },
         );
       }
     };
     const onPlaying = () => !cancelled && setProof((p) => ({ ...p, playing: true }));
     const onError = () => void fail(mediaErrorMessage(v.error?.code));
+    const onEnded = () => !cancelled && ended.current();
+    v.addEventListener('ended', onEnded);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('playing', onPlaying);
     v.addEventListener('error', onError);
 
-    const hlsWanted = spec.container ? spec.container === 'hls' : /\.m3u8(\?|$)/i.test(spec.url);
+    const hlsWanted = playing.container ? playing.container === 'hls' : /\.m3u8(\?|$)/i.test(playing.url);
     const play = () => void v.play().catch(() => undefined);
     const nativeHls = !!v.canPlayType('application/vnd.apple.mpegurl');
     const safari = /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
@@ -166,12 +195,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     proofEngine.current = engine === 'unsupported' ? '' : engine === 'hls.js' ? 'hls.js' : engine;
 
     if (engine === 'file') {
-      v.src = spec.url;
-      setProof({ text: spec.summary ?? 'MP4 file', engine: 'file' });
+      v.src = playing.url;
+      setProof({ text: 'MP4 file', engine: 'file' });
       play();
     } else if (engine === 'native') {
-      v.src = spec.url;
-      setProof({ text: `Expected: ${spec.summary ?? 'HLS'} · native HLS`, engine: 'native' });
+      v.src = playing.url;
+      setProof({ text: 'Native HLS', engine: 'native' });
       play();
     } else if (engine === 'unsupported') {
       void fail("This browser can't play HLS.");
@@ -198,7 +227,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           hls.on(HlsLib.Events.ERROR, (_e, data) => {
             if (data.fatal) void fail(hlsErrorMessage(data.details));
           });
-          hls.loadSource(spec.url);
+          hls.loadSource(playing.url);
           hls.attachMedia(v);
           hls.once(HlsLib.Events.MANIFEST_PARSED, play);
         },
@@ -210,14 +239,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       v.removeEventListener('loadedmetadata', onMeta);
       v.removeEventListener('playing', onPlaying);
       v.removeEventListener('error', onError);
+      v.removeEventListener('ended', onEnded);
       stop();
     };
-  }, [spec, stop]);
+  }, [playing, stop]);
 
   const close = () => {
     dialog.current?.close();
   };
+  /** The browser puts the focus back on the opener; without it (hidden trailer, list reloaded) it would fall to the page. */
+  const keepFocus = () => {
+    // At the close event the focus may still sit on a button inside the closed dialog.
+    const now = document.activeElement;
+    if (now && now !== document.body && !dialog.current?.contains(now)) return;
+    const near = opener.current.find((el) => el.isConnected);
+    const target =
+      near?.querySelector<HTMLElement>('button:not([disabled]), a[href]') ??
+      document.querySelector<HTMLElement>('main');
+    if (target?.tagName === 'MAIN') target.tabIndex = -1;
+    target?.focus();
+  };
   const value = useMemo(() => open, [open]);
+
+  const name = spec?.target?.name ?? spec?.title;
+  const about = list.item ? infoLine(list.item) : list.answer && !playing ? '' : (spec?.summary ?? '');
+  const info = [about, proof.audioName ? `audio ${proof.audioName}` : ''].filter(Boolean).join(' · ');
+  // Also with one served trailer when another one, not in the answer, is on screen.
+  const several = list.items.length > 1 || (list.items.length === 1 && list.current < 0);
 
   return (
     <Ctx.Provider value={value}>
@@ -228,15 +276,38 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         aria-labelledby="pTitle"
         onClose={() => {
           stop();
+          setPlaying(undefined);
           setSpec(undefined);
+          keepFocus();
         }}
         onClick={(e) => {
           if (e.target === dialog.current) close();
         }}
+        onKeyDown={(e) => {
+          const by = arrowStep({ ...e, key: e.key, target: e.target as HTMLInputElement });
+          if (!by || !several) return;
+          e.preventDefault();
+          list.step(by);
+          // Focus on the strip follows the trailer.
+          if ((e.target as HTMLElement).closest('.p-strip'))
+            requestAnimationFrame(() => currentThumb.current?.focus());
+        }}
       >
         <div className="head">
-          <h2 id="pTitle">{spec?.title}</h2>
-          <button className="square" aria-label="Close player" onClick={close}>
+          <div>
+            <h2 id="pTitle">{name}</h2>
+            <p
+              id="proof"
+              title={[proof.text, size].filter(Boolean).join(' · ')}
+              data-audio-lang={proof.audioLang ?? ''}
+              data-audio-name={proof.audioName ?? ''}
+              data-height={proof.height ?? ''}
+              data-engine={proof.engine}
+            >
+              {info}
+            </p>
+          </div>
+          <button ref={closer} className="square" aria-label="Close player" onClick={close}>
             <Icon name="x" />
           </button>
         </div>
@@ -245,47 +316,44 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             ref={video}
             controls
             playsInline
-            aria-label={spec?.title ?? 'Trailer'}
+            hidden={!!spec && !playing}
+            aria-label={[name, about].filter(Boolean).join(' · ') || 'Trailer'}
             data-engine={proof.engine}
             data-playing={proof.playing ? '1' : '0'}
           />
-          {proof.text && !problem && (
-            <div
-              id="proof"
-              data-audio-lang={proof.audioLang ?? ''}
-              data-audio-name={proof.audioName ?? ''}
-              data-height={proof.height ?? ''}
-              data-engine={proof.engine}
+          {spec && !playing && <p>No trailer is served for this title now.</p>}
+          {several && list.current > 0 && (
+            <button
+              type="button"
+              className="p-step prev"
+              aria-label="Previous trailer"
+              onClick={() => list.step(-1)}
             >
-              {proof.text}
-              {size && proof.engine !== 'hls.js' ? ` · ${size}` : ''}
-            </div>
+              <Icon name="left" />
+            </button>
+          )}
+          {several && list.current < list.items.length - 1 && (
+            <button
+              type="button"
+              className="p-step next"
+              aria-label="Next trailer"
+              onClick={() => list.step(1)}
+            >
+              <Icon name="right" />
+            </button>
           )}
         </div>
         {problem && (
           <p id="problem" role="alert">
             {problem}{' '}
-            {spec && (
-              <a href={spec.url} target="_blank" rel="noreferrer noopener">
+            {playing && (
+              <a href={playing.url} target="_blank" rel="noreferrer noopener">
                 Open the URL
               </a>
             )}
           </p>
         )}
-        {spec?.facts && (
-          <div className="facts">
-            {spec.facts.map((f) => (
-              <span key={f.label}>
-                {f.label}: <b>{f.value}</b>
-              </span>
-            ))}
-            {size && (
-              <span>
-                Video: <b>{size}</b>
-              </span>
-            )}
-          </div>
-        )}
+        {spec?.target && <TrailerPanel list={list} currentThumb={currentThumb} />}
       </dialog>
     </Ctx.Provider>
   );

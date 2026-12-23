@@ -32,11 +32,40 @@ export interface Curation {
   allowUnknown: boolean;
   /** Trailers that take part although a rule dropped them ("Use it anyway"), oldest first. */
   use?: readonly string[];
+  /** Trailers whose stated audio language is not trusted. */
+  wrongLanguage?: readonly string[];
+  /** Trailers of something else: they never take part. */
+  wrongTitle?: readonly string[];
 }
 
+/** Why a reported trailer (or a copy of it) is not served. */
+export const NOT_THIS_TITLE_REASON = 'marked by you: not this title';
+export const NOT_THIS_TITLE_COPY_REASON = 'copy of one marked by you: not this title';
+export const WRONG_LANGUAGE_REASON = 'marked by you: other language';
+export const WRONG_LANGUAGE_COPY_REASON = 'copy of one marked by you: other language';
 export const USED_NOTE = 'used anyway';
 /** Why a marked trailer is not served: the title page tells it apart from a rule that dropped it. */
 export const NO_PLACE_REASON = 'over limit (no place left for an added trailer)';
+
+/**
+ * The candidates a mark covers, by index: true for a marked file itself (in every source that lists it), false for a copy of
+ * it under another URL, which would otherwise play instead.
+ */
+export function marked(candidates: Candidate[], keys: readonly string[] | undefined): Map<number, boolean> {
+  const covered = new Map<number, boolean>();
+  if (!keys?.length) return covered;
+  const wanted = new Set(keys);
+  const own = candidates.map((c) => wanted.has(candidateKey(c)));
+  const files = candidates.filter((_, i) => own[i]);
+  for (const [i, c] of candidates.entries()) if (own[i] || hiddenTwin(c, files)) covered.set(i, own[i]!);
+  return covered;
+}
+
+/** The trailer with its stated language taken away: the file and its tracks stay, the evidence does not. */
+export const distrusted = (candidate: Candidate): Candidate => ({
+  ...candidate,
+  audio: candidate.audio.map((a) => ({ ...a, evidence: 'unknown' as const })),
+});
 
 /** No audio track at all, or none with evidence: the trailer's language is not stated anywhere. */
 export const statesNoLanguage = (audio: AudioInfo[]): boolean =>

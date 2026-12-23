@@ -1,7 +1,13 @@
 import { providerName } from './media.js';
 
 export type GapKind =
-  'language_unknown' | 'no_ids' | 'nothing_found' | 'other_languages' | 'only_youtube' | 'provider_failed';
+  | 'language_unknown'
+  | 'no_ids'
+  | 'nothing_found'
+  | 'other_languages'
+  | 'only_youtube'
+  | 'provider_failed'
+  | 'removed_by_you';
 
 export interface GapCandidate {
   providerId: string;
@@ -57,6 +63,7 @@ export const GAP_KIND_LABEL: Record<GapKind, string> = {
   other_languages: 'Other languages',
   only_youtube: 'Only YouTube',
   provider_failed: 'Source failed',
+  removed_by_you: 'Marked by you',
 };
 
 /** Tone of the kind label: amber = something playable exists, violet = ids are missing, red = nothing or an error. */
@@ -67,6 +74,7 @@ export const GAP_KIND_TONE: Record<GapKind, 'amber' | 'violet' | 'red'> = {
   no_ids: 'violet',
   nothing_found: 'red',
   provider_failed: 'red',
+  removed_by_you: 'amber',
 };
 
 /** "1 title" / "3 titles". */
@@ -102,6 +110,7 @@ function youtubePhrase(summary: GapSummary): string {
 /** The one-line "what the index holds" for a title on the Gaps list, from the stored candidates. */
 export function gapDetail(kind: GapKind, summary: GapSummary): string {
   const any = summary.total + summary.youtube;
+  if (kind === 'removed_by_you') return 'You hid or marked every trailer that could be used';
   if (kind === 'no_ids') return 'No source knows this title yet';
   if (kind === 'provider_failed' && !any) return 'A source failed or timed out, nothing stored';
   if (!any) return 'Every source answered, none has a trailer';

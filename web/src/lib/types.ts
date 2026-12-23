@@ -81,6 +81,7 @@ export interface DeliveredItem {
   type: 'movie' | 'series';
   title?: string;
   year?: string;
+  profileId: string;
   profileName?: string;
   ts: number;
   result: 'preferred' | 'fallback';
@@ -362,6 +363,8 @@ export interface TitleOverridesView {
   pin?: OverrideTrailer;
   hidden: OverrideTrailer[];
   allowUnknown: boolean;
+  /** Keys of trailers marked "Other language". */
+  wrongLanguage?: string[];
 }
 
 export interface ServedAnswer {

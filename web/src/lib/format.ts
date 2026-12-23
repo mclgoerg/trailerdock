@@ -354,7 +354,8 @@ export const NONE_REASON_LABEL: Record<string, string> = {
   // Covers trailers stated to be in another language and trailers whose language no source states.
   only_other_languages: 'A trailer exists, but none is stated to be in a wanted language',
   provider_failed: 'A provider failed or timed out',
-  language_unknown: "Served as a last resort: no source states the trailer's audio language",
+  language_unknown: "Served with the trailer's audio language unknown",
+  removed_by_you: 'You hid or marked every trailer that could be used',
 };
 
 export const pct = (v: number | null | undefined): string =>

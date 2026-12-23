@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { inTransaction, type Db } from './db/index.js';
 import type { Candidate, MediaType } from './providers/types.js';
 import { candidateKey } from './selection/curation.js';
-import { createTitleMarks } from './title-marks.js';
+import { createTitleMarks, type TitleMark } from './title-marks.js';
 
 /** What a person decided about one title for one profile. */
 export interface TitleOverrides {
@@ -14,6 +14,10 @@ export interface TitleOverrides {
   allowUnknown: boolean;
   /** `candidateKey()` of trailers marked `use` (`title_marks`), oldest first; absent when there is none. */
   use?: string[];
+  /** Marked `wrong-language`: the stated audio language is not trusted; absent when there is none. */
+  wrongLanguage?: string[];
+  /** Marked `wrong-title`: never takes part; absent when there is none. */
+  wrongTitle?: string[];
 }
 
 export const NO_OVERRIDES: TitleOverrides = { hidden: [], allowUnknown: false };
@@ -28,10 +32,14 @@ export const MAX_HIDDEN = 40;
  * be told apart from "built before the change" without comparing anything else. Empty for a title without overrides.
  */
 export function overridesHash(o: TitleOverrides): string {
-  if (!o.pin && !o.hidden.length && !o.allowUnknown && !o.use?.length) return '';
+  const reported = o.wrongLanguage?.length || o.wrongTitle?.length;
+  if (!o.pin && !o.hidden.length && !o.allowUnknown && !o.use?.length && !reported) return '';
   // Marks are only appended when there are any, so a title without them keeps the hash it had.
   const parts: unknown[] = [o.pin ?? null, [...o.hidden].sort(), o.allowUnknown];
   if (o.use?.length) parts.push([...o.use].sort());
+  // An object, so it cannot be read as the `use` list.
+  if (reported)
+    parts.push({ language: [...(o.wrongLanguage ?? [])].sort(), title: [...(o.wrongTitle ?? [])].sort() });
   return createHash('sha1').update(JSON.stringify(parts)).digest('hex').slice(0, 8);
 }
 
@@ -44,17 +52,18 @@ export function createTitleOverrides(db: Db) {
   return {
     get(profileId: string, imdbId: string, type: MediaType): TitleOverrides {
       const found = rows.all(profileId, imdbId, type) as { candidate_key: string; action: OverrideAction }[];
-      const use = marks
-        .list(profileId, imdbId, type)
-        .filter((m) => m.mark === 'use')
-        .map((m) => m.key);
-      if (!found.length && !use.length) return NO_OVERRIDES;
+      const marked = marks.list(profileId, imdbId, type);
+      const keys = (mark: TitleMark) => marked.filter((m) => m.mark === mark).map((m) => m.key);
+      const [use, wrongLanguage, wrongTitle] = [keys('use'), keys('wrong-language'), keys('wrong-title')];
+      if (!found.length && !use.length && !wrongLanguage.length && !wrongTitle.length) return NO_OVERRIDES;
       const pin = found.find((r) => r.action === 'pin')?.candidate_key;
       return {
         ...(pin ? { pin } : {}),
         hidden: found.filter((r) => r.action === 'hide').map((r) => r.candidate_key),
         allowUnknown: found.some((r) => r.action === 'allow-unknown'),
         ...(use.length ? { use } : {}),
+        ...(wrongLanguage.length ? { wrongLanguage } : {}),
+        ...(wrongTitle.length ? { wrongTitle } : {}),
       };
     },
 
@@ -69,8 +78,8 @@ export function createTitleOverrides(db: Db) {
     },
 
     /**
-     * Sets one override. A pin replaces the title's earlier pin; pinning a trailer takes its hide away and hiding it takes
-     * its pin away, so the two never disagree. Returns false when the hide limit is reached.
+     * Sets one override. A pin replaces the title's earlier pin; pinning a trailer takes its hide and "not this title" away,
+     * and hiding it takes its pin away, so they never disagree. Returns false when the hide limit is reached.
      */
     set(
       profileId: string,
@@ -89,6 +98,7 @@ export function createTitleOverrides(db: Db) {
           db.prepare(
             "DELETE FROM title_overrides WHERE profile_id = ? AND imdb_id = ? AND type = ? AND action = 'hide' AND candidate_key = ?",
           ).run(...where, key);
+          marks.remove(profileId, imdbId, type, key, 'wrong-title');
         } else if (action === 'hide') {
           db.prepare(
             "DELETE FROM title_overrides WHERE profile_id = ? AND imdb_id = ? AND type = ? AND action = 'pin' AND candidate_key = ?",

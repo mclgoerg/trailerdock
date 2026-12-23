@@ -6,7 +6,13 @@ import { createTitleOverrides } from './title-overrides.js';
 
 /** Why a title is on the Gaps list: the none-reason, refined by what the stored provider answers hold. */
 export type GapKind =
-  'language_unknown' | 'no_ids' | 'nothing_found' | 'other_languages' | 'only_youtube' | 'provider_failed';
+  | 'language_unknown'
+  | 'no_ids'
+  | 'nothing_found'
+  | 'other_languages'
+  | 'only_youtube'
+  | 'provider_failed'
+  | 'removed_by_you';
 
 export interface GapCandidate {
   providerId: string;
@@ -83,6 +89,7 @@ export function summarizeCandidates(candidates: Candidate[]): GapSummary {
 /** The Gaps category of a title without a trailer; `onlyUnknownAudio`: no file trailer states its audio language. */
 export function gapKind(reason: string, summary: GapSummary, onlyUnknownAudio: boolean): GapKind {
   const any = summary.total + summary.youtube;
+  if (reason === 'removed_by_you') return 'removed_by_you';
   // The reason was noted when the title was asked for; ids found since then show in the stored candidates.
   if (reason === 'no_ids' && !any) return 'no_ids';
   if (reason === 'provider_failed' && !any) return 'provider_failed';
