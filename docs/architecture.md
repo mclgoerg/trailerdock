@@ -74,7 +74,7 @@ directory.
   audio track is the wanted language. **Formats:** MP4 and HLS from most sources; Filmweb also returns WebM (VP9), ranked
   last for compatibility.
 
-- **Stream names** lead with what differs, because clients (Odin) show only the name and truncate it at about 25 to
+- **Stream names** lead with what differs, because clients (Odin, for example) show only the name and truncate it at about 25 to
   30 characters: `Trailer 3 · DE · Filmstarts`, `Teaser · DE · Apple TV`, `Final Trailer · FR · Plex`. Kind and number
   are read from the source title without a language list (`Trailer (2)`, `Bande-annonce 3`, `Teaser`, `Tráiler final`);
   the dub tags (DF, VF, OmU) are not part of the name. The quality is added only where two names would be alike. The
