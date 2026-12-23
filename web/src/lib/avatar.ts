@@ -8,9 +8,12 @@ export function avatarHue(id: string): number {
   return (h >>> 0) % 360;
 }
 
-/** Up to two letters: first letters of the first two words, else the first two letters. */
+/** Up to two letters or digits: first characters of the first two words, else the first two. Punctuation is skipped. */
 export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : (words[0] ?? '?').slice(0, 2);
-  return letters.toUpperCase();
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const chars =
+    words.length > 1
+      ? [words[0]!, words[1]!].map((w) => Array.from(w)[0]!)
+      : Array.from(words[0] ?? '?').slice(0, 2);
+  return chars.join('').toUpperCase();
 }

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, type ApiError } from '../lib/api';
 import { absoluteTime, relativeTime } from '../lib/format';
 import { langBadge, posterUrl, providerName } from '../lib/media';
-import type { ProviderStatus, RequestSummary } from '../lib/types';
+import { countOf, groupRepeats, resultCounts, type HistoryGroup } from '../lib/home';
+import type { ProviderStatus, RequestSummary, Stats } from '../lib/types';
 import { Icon, RESULT_META, ResultStatus } from '../components/Icon';
 import { Link, useRouter } from '../router';
 
@@ -10,7 +11,8 @@ const PAGE = 40;
 const REFRESH_MS = 10_000;
 const RESULTS = ['preferred', 'fallback', 'youtube-only', 'none', 'provider-error'];
 
-function Row({ r, showProfile }: { r: RequestSummary; showProfile: boolean }) {
+function Row({ g, showProfile }: { g: HistoryGroup<RequestSummary>; showProfile: boolean }) {
+  const { r, n } = g;
   const chosen = r.chosen;
   return (
     <Link to={`/history/${r.id}`} className="hrow" data-result={r.result}>
@@ -19,6 +21,11 @@ function Row({ r, showProfile }: { r: RequestSummary; showProfile: boolean }) {
         <b>
           {r.title ?? r.imdbId}
           {r.year ? ` (${r.year})` : ''}
+          {n > 1 && (
+            <span className="repeat" title={`${countOf(n, 'request')} on this day`}>
+              ×{n}
+            </span>
+          )}
         </b>
         <span className="source">
           {chosen
@@ -32,6 +39,7 @@ function Row({ r, showProfile }: { r: RequestSummary; showProfile: boolean }) {
       <ResultStatus result={r.result} />
       <time dateTime={new Date(r.ts).toISOString()} title={absoluteTime(r.ts)}>
         {relativeTime(r.ts)}
+        {n > 1 && <small title={absoluteTime(g.first)}>first {relativeTime(g.first)}</small>}
       </time>
       <Icon name="right" />
     </Link>
@@ -53,6 +61,8 @@ export function HistoryPage() {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [auto, setAuto] = useState(true);
+  const [group, setGroup] = useState(true);
+  const [stats, setStats] = useState<Stats>();
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [profileCount, setProfileCount] = useState(1);
   const [error, setError] = useState<string>();
@@ -63,6 +73,8 @@ export function HistoryPage() {
   const [busy, setBusy] = useState(false);
   const filters = useRef<HTMLDialogElement>(null);
   const lookup = useRef<HTMLDialogElement>(null);
+  // Read once, before the URL is rewritten to the result filter.
+  const entry = useRef(new URLSearchParams(window.location.search));
   const live = useRef(true);
 
   const load = useCallback(async () => {
@@ -86,6 +98,10 @@ export function HistoryPage() {
       .then((p) => live.current && setProviders(p))
       .catch(() => undefined);
     void api
+      .stats('7d')
+      .then((st) => live.current && setStats(st))
+      .catch(() => undefined);
+    void api
       .profiles()
       .then((p) => live.current && setProfileCount(p.length))
       .catch(() => undefined);
@@ -107,10 +123,22 @@ export function HistoryPage() {
     if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, '', url);
   }, [result]);
 
+  // `?lookup=tt…&type=series` (Home's "Look up") opens the lookup dialog prefilled; the parameters are dropped after.
+  useEffect(() => {
+    const params = entry.current;
+    const id = params.get('lookup') ?? '';
+    if (!/^tt\d{5,12}$/.test(id)) return;
+    setImdb(id);
+    setKind(params.get('type') === 'series' ? 'series' : 'movie');
+    lookup.current?.showModal();
+  }, []);
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? items.filter((r) => `${r.title ?? ''} ${r.imdbId}`.toLowerCase().includes(q)) : items;
   }, [items, query]);
+  const groups = useMemo(() => groupRepeats(shown, group), [shown, group]);
+  const counts = stats ? resultCounts(stats) : undefined;
   const active = (result ? 1 : 0) + (provider ? 1 : 0);
 
   async function resolveNow(e: FormEvent) {
@@ -166,6 +194,31 @@ export function HistoryPage() {
           {active > 0 && <span className="count">{active}</span>}
         </button>
       </div>
+      <nav className="quick" aria-label="Result">
+        {[['', 'All'], ...RESULTS.map((r) => [r, RESULT_META[r]?.label ?? r])].map(([value, label]) => {
+          const n = counts?.[value!];
+          // A rare result with no requests in the last 7 days is left out unless it is the one selected.
+          if (value && n === 0 && value !== result) return null;
+          return (
+            <button
+              key={value}
+              type="button"
+              className={`${value ? `s-${value}` : ''}${result === value ? ' on' : ''}`}
+              aria-pressed={result === value}
+              title="Counts of the last 7 days"
+              onClick={() => setResult(value!)}
+            >
+              {value && <i className="dot" />}
+              {label}
+              {n !== undefined && <b>{n.toLocaleString('en-US')}</b>}
+            </button>
+          );
+        })}
+        <label className="group">
+          <input type="checkbox" role="switch" checked={group} onChange={(e) => setGroup(e.target.checked)} />
+          Group repeats
+        </label>
+      </nav>
       {active > 0 && (
         <p className="chips applied" aria-label="Applied filters">
           {result && (
@@ -202,8 +255,11 @@ export function HistoryPage() {
         </div>
       )}
       <div id="rows">
-        {shown.map((r) => (
-          <Row key={r.id} r={r} showProfile={profileCount > 1} />
+        {groups.map((g, i) => (
+          <Fragment key={g.r.id}>
+            {(i === 0 || groups[i - 1]!.day !== g.day) && <h2 className="day">{g.day}</h2>}
+            <Row g={g} showProfile={profileCount > 1} />
+          </Fragment>
         ))}
       </div>
       {items.length < total && !query && (

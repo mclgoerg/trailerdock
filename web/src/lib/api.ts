@@ -1,3 +1,4 @@
+import type { HomeReport } from './home';
 import type {
   AddonStat,
   InsightsReport,
@@ -56,6 +57,8 @@ export const api = {
   session: () => call<SessionInfo>('GET', '/api/session'),
   insights: (range: '24h' | '7d' | '30d') => call<InsightsReport>('GET', `/api/insights?range=${range}`),
   sendTestAlert: () => call<{ alert: { state: string } }>('POST', '/api/alerts/test', {}),
+  home: (profile?: string) =>
+    call<HomeReport>('GET', `/api/home${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`),
   stats: (range: '24h' | '7d') => call<Stats>('GET', `/api/stats?range=${range}`),
   providers: () => call<{ providers: ProviderStatus[] }>('GET', '/api/providers').then((r) => r.providers),
   profiles: () => call<{ profiles: Profile[] }>('GET', '/api/profiles').then((r) => r.profiles),

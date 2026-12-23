@@ -9,6 +9,7 @@ import { addonStats, computeStats } from '../history/stats.js';
 import { createUniqueWins } from '../insights.js';
 import { readTimeToIndex } from '../indexer/scheduler.js';
 import { readPerf, readUpstream } from '../metrics.js';
+import { hourKey } from '../counters.js';
 import { dailyCapOf, UPSTREAM_NAMES } from '../net/upstreams.js';
 import { redactDeep } from '../log/redact.js';
 import { parseImdbId } from '../resolve.js';
@@ -313,6 +314,131 @@ export function registerApi(
       aiometadata,
       alerts: { counts: alerts.counts(), last: alerts.last(15), transports: alerts.transports() },
       newTrailers: services.trailerEvents.recent(30),
+    });
+  });
+
+  /** Index counts and the newest trailers of a profile, kept for a minute: Home polls every 30 s and the scan grows with the index. */
+  const homeCache = new Map<string, { at: number; value: ReturnType<typeof computeHomeIndex> }>();
+  function homeIndex(profileId: string) {
+    const hit = homeCache.get(profileId);
+    if (hit && Date.now() - hit.at < 60_000) return hit.value;
+    const value = computeHomeIndex(profileId);
+    homeCache.set(profileId, { at: Date.now(), value });
+    return value;
+  }
+  /** `container` of a stream URL: own `/hls/<token>.m3u8` is HLS; for `/play/<token>` the stored candidate says. */
+  function containerOf(url: string, imdbId: string, type: string): 'hls' | 'mp4' | 'webm' | undefined {
+    const m = /\/(hls|play)\/([\w-]+)(?:\.m3u8)?(?:\?|$)/.exec(url);
+    if (!m) return undefined;
+    if (m[1] === 'hls') return 'hls';
+    const token = services.db
+      .prepare("SELECT payload FROM tokens WHERE id = ? AND kind = 'play'")
+      .get(m[2]!) as { payload: string } | undefined;
+    if (!token) return undefined;
+    const { providerId, candidateId } = JSON.parse(token.payload) as {
+      providerId: string;
+      candidateId: string;
+    };
+    const rows = services.db
+      .prepare('SELECT outcome FROM idx_candidates WHERE imdb_id = ? AND type = ? AND provider_id = ?')
+      .all(imdbId, type, providerId) as { outcome: string }[];
+    for (const row of rows) {
+      const found = (
+        JSON.parse(row.outcome) as { candidates?: { id: string; container?: 'hls' | 'mp4' | 'webm' }[] }
+      ).candidates?.find((c) => c.id === candidateId);
+      if (found) return found.container;
+    }
+    return undefined;
+  }
+  function computeHomeIndex(profileId: string) {
+    const { db } = services;
+    const byResult = Object.fromEntries(
+      (
+        db
+          .prepare(
+            'SELECT result, COUNT(*) AS n, SUM(trailers > 0) AS withTrailers FROM idx_answers WHERE profile_id = ? GROUP BY result',
+          )
+          .all(profileId) as { result: string; n: number; withTrailers: number }[]
+      ).map((r) => [r.result, { n: Number(r.n), withTrailers: Number(r.withTrailers) }]),
+    );
+    const stream = db.prepare(
+      'SELECT body FROM idx_answers WHERE profile_id = ? AND imdb_id = ? AND type = ?',
+    );
+    const seen = new Set<string>();
+    const newTrailers = services.trailerEvents
+      .recent(60)
+      .filter((e) => !seen.has(`${e.imdbId}/${e.type}`) && seen.add(`${e.imdbId}/${e.type}`))
+      .slice(0, 8)
+      .map((e) => {
+        const row = stream.get(profileId, e.imdbId, e.type) as { body: string } | undefined;
+        const first = row
+          ? (JSON.parse(row.body) as { items?: { title: string; url: string }[] }).items?.[0]
+          : undefined;
+        const container = first?.url ? containerOf(first.url, e.imdbId, e.type) : undefined;
+        return {
+          ts: e.ts,
+          imdbId: e.imdbId,
+          type: e.type,
+          ...(e.title ? { title: e.title } : {}),
+          kind: e.kind,
+          ...(e.provider ? { provider: e.provider } : {}),
+          ...(first?.url
+            ? { stream: { title: first.title, url: first.url, ...(container ? { container } : {}) } }
+            : {}),
+        };
+      });
+    return {
+      index: {
+        titles: Number((db.prepare('SELECT COUNT(*) AS n FROM idx_titles').get() as { n: number }).n),
+        answers: Object.values(byResult).reduce((n, r) => n + r.n, 0),
+        withTrailers: Object.values(byResult).reduce((n, r) => n + r.withTrailers, 0),
+        preferred: byResult['preferred']?.n ?? 0,
+      },
+      newTrailers,
+    };
+  }
+
+  /**
+   * Home from the index: what the index holds for one profile, the newest trailers with a stream that plays, AIOMetadata
+   * traffic and answer time of the last 24 hours, and how often each title that needed attention was asked. Small
+   * aggregates and primary-key reads only (no upstream request, no history scan beyond 24 hours).
+   */
+  app.get<{ Querystring: { profile?: string } }>('/api/home', async (req, reply) => {
+    const all = profiles.list();
+    const wanted = req.query.profile;
+    const profile = wanted ? all.find((p) => p.id === wanted) : all[0];
+    if (!profile) return reply.code(404).send({ error: wanted ? 'unknown profile' : 'no profile' });
+    const { db, insights } = services;
+    services.metrics.flush();
+    const { index, newTrailers } = homeIndex(profile.id);
+    const traffic = insights.aiometadata(24);
+    // Twenty-four hourly slots, hours without traffic as zero (the sparkline keeps its time axis).
+    const answersOf = new Map(traffic.hours.map((h) => [h.hour, h.answers]));
+    const hours = Array.from({ length: 24 }, (_, i) => {
+      const hour = hourKey(Date.now() - (23 - i) * 3600_000);
+      return { hour, answers: answersOf.get(hour) ?? 0 };
+    });
+    const { p99Ms, non200, requests } = readPerf(db, 24).meta;
+    // Requests without the preferred result of this profile in 24 h, per title: the 50 most asked.
+    const asked = (
+      db
+        .prepare(
+          "SELECT imdb_id AS imdbId, type, COUNT(*) AS n FROM requests WHERE ts >= ? AND queued = 0 AND profile_id = ? AND result != 'preferred' GROUP BY imdb_id, type ORDER BY n DESC LIMIT 50",
+        )
+        .all(Date.now() - 24 * 3600_000, profile.id) as { imdbId: string; type: string; n: number }[]
+    ).map((r) => ({ imdbId: r.imdbId, type: r.type, n: Number(r.n) }));
+    return redactDeep({
+      profile: { id: profile.id, name: profile.name, language: profile.settings.preferredLanguage },
+      profileCount: all.length,
+      index,
+      newTrailers,
+      aiometadata: {
+        answers: hours.reduce((n, h) => n + h.answers, 0),
+        hours,
+        warmShare: traffic.coldWarm.warmShare,
+      },
+      meta: { requests, p99Ms, non200 },
+      asked,
     });
   });
 
