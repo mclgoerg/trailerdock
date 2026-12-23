@@ -5,6 +5,7 @@ import type {
   LanguageCoverage,
   Stats,
   Override,
+  ServedAnswer,
   Profile,
   ProviderStatus,
   RequestRecord,
@@ -81,8 +82,17 @@ export const api = {
   },
   request: (id: string) => call<RequestRecord>('GET', `/api/requests/${id}`),
   rerun: (id: string) => call<RequestRecord>('POST', `/api/requests/${id}/rerun`),
-  resolve: (imdbId: string, type: 'movie' | 'series') =>
-    call<RequestRecord>('POST', '/api/resolve', { imdbId, type }),
+  resolve: (imdbId: string, type: 'movie' | 'series', profileId?: string) =>
+    call<RequestRecord>('POST', '/api/resolve', { imdbId, type, ...(profileId ? { profileId } : {}) }),
+  /** What the index serves now for a title; undefined when nothing is published for the profile. */
+  answer: (type: 'movie' | 'series', imdbId: string, profileId: string) =>
+    call<ServedAnswer>(
+      'GET',
+      `/api/answers/${type}/${imdbId}?profile=${encodeURIComponent(profileId)}`,
+    ).catch((e: ApiError) => {
+      if (e.status === 404) return undefined;
+      throw e;
+    }),
   addonStats: () => call<{ addons: AddonStat[] }>('GET', '/api/addon-stats').then((r) => r.addons),
   overrides: () => call<{ overrides: Override[] }>('GET', '/api/overrides').then((r) => r.overrides),
   setOverride: (o: Override) =>

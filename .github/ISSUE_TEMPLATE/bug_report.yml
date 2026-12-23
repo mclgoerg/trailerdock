@@ -20,7 +20,7 @@ body:
     attributes:
       label: Client chain
       description: Which client shows the trailer and how does it reach TrailerDock?
-      placeholder: 'Odin -> AIOMetadata 4.x -> TrailerDock, behind a reverse proxy'
+      placeholder: 'Odin (Jellyfin) or Stremio/Nuvio -> AIOMetadata 4.x -> TrailerDock, behind a reverse proxy'
     validations:
       required: true
   - type: textarea

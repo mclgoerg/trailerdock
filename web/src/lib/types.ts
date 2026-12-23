@@ -302,3 +302,42 @@ export interface InsightsReport {
     detail: string;
   }[];
 }
+
+/** `GET /api/answers/:type/:imdbId`: what the index serves for a title now (not what a past request delivered). */
+export interface ServedItem {
+  n: number;
+  title: string;
+  description?: string;
+  thumbnail?: string;
+  url: string;
+  container?: 'hls' | 'mp4' | 'webm';
+  season?: number;
+  /** Base language code as in the stream name (`DE`). */
+  language?: string;
+  source?: string;
+  height?: number;
+  fallback: boolean;
+}
+
+export interface ServedAnswer {
+  profileId: string;
+  imdbId: string;
+  type: 'movie' | 'series';
+  title?: string;
+  result: string;
+  reason: string;
+  trailers: number;
+  builtAt: number;
+  freshUntil: number;
+  provisional: boolean;
+  /** The profile's settings now (what the sentence and the strip are judged by). */
+  settings: {
+    preferredLanguage: string;
+    fallbackEnabled: boolean;
+    fillMissingSeasons: boolean;
+    latestSeasonFirst: boolean;
+  };
+  /** False while the profile's settings changed since the answer was built. */
+  current: boolean;
+  items: ServedItem[];
+}
