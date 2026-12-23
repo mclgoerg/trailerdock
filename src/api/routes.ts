@@ -31,6 +31,7 @@ import { redactDeep } from '../log/redact.js';
 import { parseImdbId } from '../resolve.js';
 import { previewAnswer } from '../preview.js';
 import { registerTitleRoutes } from './title-routes.js';
+import { registerImpactApi } from './impact.js';
 import type { Services } from '../services.js';
 import { languageCoverage } from '../languages.js';
 import { defaultProvidersFor, optInProvidersFor } from '../providers/index.js';
@@ -969,6 +970,9 @@ export function registerApi(
 
   // ---- Title page: index facts, unused trailers, refresh and marks ----
   registerTitleRoutes(app, services, library.expire);
+
+  // ---- Settings: what a change or a source turned off would do ----
+  registerImpactApi(app, services, assertProviders);
 
   // ---- Settings: provider numbers, dry run, Connect ----
 

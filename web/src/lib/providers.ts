@@ -38,19 +38,6 @@ export function speedLabel(ms: number | null): string {
   return s >= 60 ? '60+ s' : `${s.toFixed(1)} s`;
 }
 
-/** Share of the preferred answers only this source had: "10.3%", "under 0.1%"; null when not counted yet. */
-export function winShare(wins: number | null, preferred: number | undefined): number | null {
-  if (wins === null || !preferred) return null;
-  return wins / preferred;
-}
-
-export function winLabel(share: number | null): string {
-  if (share === null) return '–';
-  const v = share * 100;
-  if (v === 0 || v < 0.1) return 'under 0.1%';
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)}%`;
-}
-
 /** "Last request 2 min ago" or the first-start text. */
 export function lastRequestLabel(at: number | null, now: number = Date.now()): string {
   return at === null ? 'No request yet' : `Last request ${relativeTime(at, now)}`;

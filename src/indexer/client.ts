@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
+import { createImpactRunner, type ImpactJob, type ImpactState } from '../impact.js';
 import { createIndexer, type Indexer } from './core.js';
 import { PRIORITY } from './scheduler.js';
 import { createNoteBuffer, type Note, type NoteBuffer } from './notes.js';
@@ -19,6 +20,7 @@ export type ToIndexer =
   /** Tokens that were played since the last message: their `last_used` is written here, not on the serving thread. */
   | { t: 'touch'; ids: string[] }
   | { t: 'idmap-refresh' }
+  | { t: 'impact'; job: ImpactJob }
   | { t: 'stop' };
 
 /** Messages from the indexer to the serving thread. */
@@ -40,6 +42,7 @@ export type FromIndexer =
     }
   | { t: 'ready' }
   | { t: 'ack' }
+  | { t: 'impact'; state: ImpactState }
   | { t: 'error'; message: string };
 
 export interface IndexClient {
@@ -56,6 +59,8 @@ export interface IndexClient {
   touchTokens(ids: string[]): void;
   /** Checks the id map source now (admin button); the indexer thread does the download and the swap. */
   refreshIdMap(): void;
+  /** Settings-impact passes: the indexer thread computes, this thread keeps the last states it reported. */
+  impact: ReturnType<typeof createImpactStates>;
   /** Latest snapshot of the indexer's work list and the upstream pauses. */
   stats():
     | {
@@ -75,6 +80,34 @@ export interface IndexClient {
   deliver(): Promise<void>;
   indexer?: Indexer;
   stop(): Promise<void>;
+}
+
+const MAX_IMPACT_STATES = 6;
+
+function createImpactStates(post: (job: ImpactJob) => void) {
+  const states = new Map<string, ImpactState>();
+  const set = (state: ImpactState): void => {
+    states.delete(state.key);
+    states.set(state.key, state);
+    for (const key of states.keys()) {
+      if (states.size <= MAX_IMPACT_STATES) break;
+      states.delete(key);
+    }
+  };
+  return {
+    set,
+    get: (key: string): ImpactState | undefined => states.get(key),
+    /** Asks for a job; the answer is what is known right now (a finished result, or a pass that is starting). */
+    start(job: ImpactJob): ImpactState {
+      const known = states.get(job.key);
+      if (!known || known.status === 'superseded' || known.status === 'failed')
+        set({ key: job.key, kind: job.kind, status: 'running', done: 0, total: 0 });
+      post(job);
+      return states.get(job.key)!;
+    },
+    /** The thread that ran them is gone. */
+    drop: (): void => states.clear(),
+  };
 }
 
 /** Applies one message inside the thread that owns the indexer. */
@@ -126,6 +159,14 @@ export function startIndexClient(
   if (env.INDEX_INLINE) {
     const indexer = createIndexer(services, { log: options.log });
     services.useWarm((item) => indexer.index(item));
+    const impact = createImpactStates((job) => runner.run(job));
+    const runner = createImpactRunner({
+      db: services.db,
+      registry: services.registry,
+      revision: indexer.revision,
+      send: impact.set,
+      log: options.log,
+    });
     let pending: Note[][] = [];
     const notes = createNoteBuffer({ send: (batch) => pending.push(batch) });
     const deliver = async () => {
@@ -137,6 +178,7 @@ export function startIndexClient(
     return {
       notes,
       indexer,
+      impact,
       sendMetrics: (batch) => persistMetrics(services.db, batch),
       profileChanged: (profileId) => void indexer.republishProfile(profileId),
       refetch: (imdbId, type, profileId) =>
@@ -155,13 +197,14 @@ export function startIndexClient(
         at: Date.now(),
       }),
       deliver,
-      stop: async () => {},
+      stop: async () => runner.stop(),
     };
   }
 
   let worker: Worker;
   let stopping = false;
   let unacked = 0;
+  const impact = createImpactStates((job) => safePost({ t: 'impact', job }));
   const spawn = (): void => {
     worker = new Worker(options.worker?.file ?? fileURLToPath(new URL('./worker.js', import.meta.url)), {
       workerData: { env: options.worker?.env ?? process.env },
@@ -179,10 +222,12 @@ export function startIndexClient(
         };
       else if (msg.t === 'error') options.log(`indexer error: ${msg.message}`);
       else if (msg.t === 'ack') unacked = 0;
+      else if (msg.t === 'impact') impact.set(msg.state);
     });
     worker.on('error', (error: Error) => options.log(`indexer thread crashed: ${error.message}`));
     worker.on('exit', (code) => {
       options.log(`indexer thread exited (${code})`);
+      impact.drop();
       // The request path keeps answering from the index without it; the indexer comes back after a short pause.
       if (!stopping) setTimeout(spawn, 5000).unref();
     });
@@ -206,6 +251,7 @@ export function startIndexClient(
   notes.start();
   return {
     notes,
+    impact,
     sendMetrics: (batch) => safePost({ t: 'metrics', batch }),
     profileChanged: (profileId) => safePost({ t: 'profile', profileId }),
     refetch: (imdbId, type, profileId) => safePost({ t: 'refetch', imdbId, type, profileId }),

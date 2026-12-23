@@ -82,6 +82,8 @@ export function createIndexer(
   const watched = createWatchedTitles(db, now);
   /** When the request path last reported lookups of a warm run (catalogue traffic), for the demotion below. */
   let lastWarmNote = 0;
+  /** Counts changes of stored candidates and title overrides: what the settings-impact results are based on. */
+  let revision = 0;
   /** Requested titles taken in the last moments: a warm run recognised later moves them down. */
   const recentRequested: { at: number; profileId: string; imdbId: string; type: MediaType }[] = [];
 
@@ -89,6 +91,7 @@ export function createIndexer(
   function store(imdbId: string, type: MediaType, found: WarmFound): void {
     const at = now();
     const existing = reader.candidates(imdbId, type);
+    revision += 1;
     inTransaction(db, () => {
       for (const run of found.runs) {
         const o = run.outcome;
@@ -291,6 +294,7 @@ export function createIndexer(
    * request). Providers that were never fetched are not a reason to fetch now: the title goes to the work list instead.
    */
   function republishTitle(profileId: string, imdbId: string, type: MediaType): void {
+    revision += 1;
     if (publish(profileId, imdbId, type, { record: 'none' }) !== 'needs-fetch') return;
     // Providers never fetched: the override still applies to what is stored now (the answer is provisional), and the fetch
     // waits in the work list at the lowest priority. A person's override is no reason to ask upstream sooner.
@@ -434,6 +438,7 @@ export function createIndexer(
     reconcileOverrides,
     onNotes,
     feedWatch,
+    revision: () => revision,
     reader,
     writer,
   };

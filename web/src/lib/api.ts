@@ -3,6 +3,7 @@ import type { GapsReport } from './gaps';
 import type { ProviderStats } from './providers';
 import type { HomeReport } from './home';
 import type { LibraryPageData, LibraryView, NewTrailersData, ReleasesData } from './library';
+import type { ImpactAnswer, ImpactTitle, SourceImpact } from './impact';
 import type {
   AddonStat,
   ConnectInfo,
@@ -68,6 +69,16 @@ export const api = {
     call<ProviderStats>('GET', `/api/provider-stats?language=${encodeURIComponent(language)}`),
   preview: (body: { imdbId: string; type?: 'movie' | 'series'; settings: unknown; profileId: string }) =>
     call<PreviewAnswer>('POST', '/api/preview', body),
+  settingsImpact: (profileId: string, settings: unknown) =>
+    call<ImpactAnswer>('POST', '/api/settings-impact', { profileId, settings }),
+  impactState: <A = ImpactAnswer>(key: string) => call<A>('GET', `/api/settings-impact/${key}`),
+  impactTitles: (key: string, offset: number) =>
+    call<{ total: number; items: ImpactTitle[] }>(
+      'GET',
+      `/api/settings-impact/${key}/titles?offset=${offset}`,
+    ),
+  sourceImpact: (profileId: string) =>
+    call<SourceImpact>('GET', `/api/source-impact?profile=${encodeURIComponent(profileId)}`),
   connect: () => call<ConnectInfo>('GET', '/api/connect'),
   sendTestAlert: () =>
     call<{ alert: { state: string; results?: { channel: string; ok: boolean; error?: string }[] } }>(

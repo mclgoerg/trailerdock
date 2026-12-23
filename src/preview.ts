@@ -1,4 +1,4 @@
-import { buildAnswer } from './answer.js';
+import { buildAnswer, type BuiltAnswer } from './answer.js';
 import type { NoneReason } from './insights.js';
 import type { Registry } from './providers/index.js';
 import type { MediaType } from './providers/types.js';
@@ -21,11 +21,7 @@ export interface Preview {
   missing: string[];
 }
 
-/**
- * "What would this profile answer?" for settings that are not saved: the normal selection over the candidates the index
- * already holds. CPU only: no upstream request, no write, no token is stored (the URLs are placeholders and never leave).
- */
-export function previewAnswer(input: {
+export interface PreviewInput {
   settings: Settings;
   imdbId: string;
   type: MediaType;
@@ -35,9 +31,30 @@ export function previewAnswer(input: {
   /** The profile's pins, hides and allows for this title: the dry run respects them. */
   overrides?: TitleOverrides;
   now: number;
-}): Preview {
-  const { settings, imdbId, type, rows, info } = input;
+}
+
+/**
+ * "What would this profile answer?" for settings that are not saved: the normal selection over the candidates the index
+ * already holds. CPU only: no upstream request, no write, no token is stored (the URLs are placeholders and never leave).
+ */
+export function previewAnswer(input: PreviewInput): Preview {
+  const { type, rows, info } = input;
   if (!rows.length) return { indexed: false, type, title: info?.title, items: [], missing: [] };
+  const { built, missing } = buildFromStored(input);
+  return {
+    indexed: true,
+    type,
+    title: info?.title,
+    result: built.result,
+    reason: built.reason,
+    items: built.items.map((i) => i.title),
+    missing,
+  };
+}
+
+/** The selection behind a preview, with the output items (their URLs are placeholders). */
+export function buildFromStored(input: PreviewInput): { built: BuiltAnswer; missing: string[] } {
+  const { settings, imdbId, type, rows, info } = input;
   const { runs, missing } = runsFor(settings, type, rows, input.registry);
   const built = buildAnswer({
     profile: { id: 'preview', name: 'preview', settings },
@@ -54,13 +71,5 @@ export function previewAnswer(input: {
     now: input.now,
     lean: true,
   });
-  return {
-    indexed: true,
-    type,
-    title: info?.title,
-    result: built.result,
-    reason: built.reason,
-    items: built.items.map((i) => i.title),
-    missing,
-  };
+  return { built, missing };
 }

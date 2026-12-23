@@ -6,8 +6,6 @@ import {
   lastRequestLabel,
   speedLabel,
   typesNote,
-  winLabel,
-  winShare,
 } from '../web/src/lib/providers.js';
 
 describe('provider row helpers', () => {
@@ -23,16 +21,10 @@ describe('provider row helpers', () => {
     expect(foundLabel({ ok: 0, empty: 0, failed: 0 })).toBe('no runs');
   });
 
-  it('formats speed and unique wins', () => {
+  it('formats speed', () => {
     expect(speedLabel(1700)).toBe('1.7 s');
     expect(speedLabel(null)).toBe('–');
     expect(speedLabel(90_000)).toBe('60+ s');
-    expect(winShare(null, 100)).toBeNull();
-    expect(winShare(5, 0)).toBeNull();
-    expect(winLabel(winShare(103, 1000))).toBe('10%');
-    expect(winLabel(winShare(13, 1000))).toBe('1.3%');
-    expect(winLabel(winShare(0, 1000))).toBe('under 0.1%');
-    expect(winLabel(null)).toBe('–');
   });
 });
 
