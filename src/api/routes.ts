@@ -11,6 +11,7 @@ import { createAnswerCountsCache, typeCounts } from '../index-counts.js';
 import { registerNotifyRoutes } from './notify-routes.js';
 import { createWatchedTitles } from '../notify/watched.js';
 import { createGaps } from '../gaps.js';
+import { registerLibraryApi } from './library.js';
 import type { ProviderRunSummary } from '../history/types.js';
 import type { Candidate } from '../providers/types.js';
 import { candidateKey } from '../selection/curation.js';
@@ -507,6 +508,11 @@ export function registerApi(
     });
   });
 
+  const library = registerLibraryApi(
+    app,
+    { db: services.readDb, profiles, publicUrl: env.PUBLIC_URL },
+    options,
+  );
   registerNotifyRoutes(app, services);
 
   /** "Send test alert": goes out through the configured transports, once, only when someone presses the button. */
@@ -849,6 +855,7 @@ export function registerApi(
       );
       if (!ok) return reply.code(409).send({ error: 'too many hidden trailers' });
       services.index?.titleChanged(params.profileId, imdbId, params.type);
+      library.expire(params.profileId);
       return redactDeep(
         describeOverrides(titleOverridesWrite.get(params.profileId, imdbId, params.type), candidates),
       );
@@ -870,6 +877,7 @@ export function registerApi(
         titleOverridesWrite.remove(params.profileId, imdbId, params.type, body.action, body.key ?? ''),
       );
       services.index?.titleChanged(params.profileId, imdbId, params.type);
+      library.expire(params.profileId);
       return reply.code(204).send();
     },
   );

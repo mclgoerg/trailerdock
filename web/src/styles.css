@@ -2589,6 +2589,8 @@ input[type='checkbox']::after {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  /* the tap target keeps its height without pushing the title and the line below it apart */
+  margin-block: -10px;
 }
 .head > a.muted {
   display: inline-flex;
@@ -3850,6 +3852,301 @@ h3.group {
 @media (min-width: 560px) {
   .insights .tabs-wrap::after {
     display: none;
+  }
+}
+
+/* ---- Library ---- */
+.library .tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+  margin: 18px 0 20px;
+}
+.library .tabs::-webkit-scrollbar {
+  display: none;
+}
+.library .tabs a {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.library .tabs a[aria-current] {
+  color: var(--fg);
+  border-bottom-color: var(--mint);
+}
+.library .tabs small {
+  font-size: 12px;
+}
+.lbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lbar .searchbox {
+  flex: 1 1 320px;
+}
+.library .lbar select {
+  width: auto;
+  flex: 0 1 auto;
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.seg button {
+  min-height: 36px;
+  position: relative;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.seg button::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+.seg button[aria-pressed='true'],
+.seg button[aria-pressed='true']:hover {
+  background: var(--fg);
+  border-color: transparent;
+  color: var(--bg);
+}
+.seg .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.seg .preferred .dot {
+  background: var(--mint);
+}
+.seg .fallback .dot {
+  background: var(--amber);
+}
+.seg .unknown .dot {
+  background: var(--violet);
+}
+.seg .none .dot {
+  background: var(--red);
+}
+/* The badge sits on artwork, so its colours do not follow the theme. */
+.lang {
+  display: inline-block;
+  flex: none;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: #63f3c3;
+  color: #06140f;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+}
+.lang.fallback {
+  background: #ffcb82;
+  color: #1c1200;
+}
+.lang.unknown {
+  background: #c1adff;
+  color: #14101f;
+}
+.lang.none {
+  background: #0a0b0ee0;
+  border-color: #ff989e66;
+  color: #ff989e;
+}
+.pgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 22px 16px;
+  margin-top: 20px;
+}
+.pgrid li {
+  min-width: 0;
+}
+.pcard {
+  display: block;
+}
+.pcard .pic {
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 2/3;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--control);
+}
+.pcard .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pcard .ph {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.pcard .lang {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+}
+.pcard h3,
+.pcard small,
+.trow .grow b,
+.trow .grow small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pcard h3 {
+  margin: 9px 0 2px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.pcard small {
+  font-size: 12.5px;
+}
+.more {
+  display: flex;
+  justify-content: center;
+  margin-top: 26px;
+}
+.more.start {
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+.rhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 14px;
+}
+.rhead small {
+  font-size: 13px;
+}
+.ugrid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 74%;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ugrid::-webkit-scrollbar {
+  display: none;
+}
+.ucard {
+  display: block;
+}
+.ucard .thumb {
+  display: block;
+}
+.ucard .date,
+.ucard .lang {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+.ucard .date {
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #0a0b0edb;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ucard .lang {
+  left: 10px;
+  right: auto;
+  top: auto;
+  bottom: 10px;
+}
+.ucard h3 {
+  margin: 11px 0 3px;
+}
+.ucard small {
+  display: block;
+}
+.tlist {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 36px;
+  margin-top: 10px;
+}
+.tlist li {
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.trow {
+  display: grid;
+  grid-template-columns: 52px 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+.trow .when b,
+.trow .when small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.trow .pic {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 54px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--control);
+  font-size: 12px;
+  color: var(--muted);
+}
+.trow .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (min-width: 660px) {
+  .ugrid {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+@media (min-width: 900px) {
+  .ugrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .tlist {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .pgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .library .lbar select {
+    flex: 1 1 0;
   }
 }
 

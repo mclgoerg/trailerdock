@@ -9,6 +9,7 @@ import { DetailPage } from './pages/DetailPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
 import { InsightsPage } from './pages/InsightsPage';
+import { LibraryPage } from './pages/LibraryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { Link, useRouter } from './router';
 
@@ -43,7 +44,9 @@ export function App() {
       ? 'history'
       : path.startsWith('/insights')
         ? 'insights'
-        : 'home';
+        : path.startsWith('/library')
+          ? 'library'
+          : 'home';
   const user = session?.user?.name ?? session?.user?.email;
 
   return (
@@ -58,6 +61,9 @@ export function App() {
             <nav className="main" aria-label="Main">
               <Link to="/" aria-current={tab === 'home' ? 'page' : undefined}>
                 <Icon name="home" /> Home
+              </Link>
+              <Link to="/library" aria-current={tab === 'library' ? 'page' : undefined}>
+                <Icon name="library" /> Library
               </Link>
               <Link to="/history" aria-current={tab === 'history' ? 'page' : undefined}>
                 <Icon name="history" /> History
@@ -115,6 +121,8 @@ export function App() {
               <HistoryPage />
             ) : tab === 'insights' ? (
               <InsightsPage />
+            ) : tab === 'library' ? (
+              <LibraryPage />
             ) : (
               <HomePage />
             )}

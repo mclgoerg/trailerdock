@@ -2,6 +2,7 @@ import type { ActivityReport, NotifyView } from './activity';
 import type { GapsReport } from './gaps';
 import type { ProviderStats } from './providers';
 import type { HomeReport } from './home';
+import type { LibraryPageData, LibraryView, NewTrailersData, ReleasesData } from './library';
 import type {
   AddonStat,
   ConnectInfo,
@@ -81,6 +82,23 @@ export const api = {
   setNotifyEvents: (events: Partial<NotifyView['events']>) => call<void>('PUT', '/api/notify/events', events),
   home: (profile?: string) =>
     call<HomeReport>('GET', `/api/home${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`),
+  library: (view: LibraryView, cursor?: string, limit?: number) => {
+    const params = new URLSearchParams({ sort: view.sort });
+    for (const key of ['profile', 'state', 'type', 'q'] as const) if (view[key]) params.set(key, view[key]);
+    if (cursor) params.set('cursor', cursor);
+    if (limit) params.set('limit', String(limit));
+    return call<LibraryPageData>('GET', `/api/library?${params}`);
+  },
+  releases: (profile?: string) =>
+    call<ReleasesData>(
+      'GET',
+      `/api/library/releases${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
+    ),
+  newTrailers: (profile?: string) =>
+    call<NewTrailersData>(
+      'GET',
+      `/api/library/new-trailers${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
+    ),
   stats: (range: '24h' | '7d') => call<Stats>('GET', `/api/stats?range=${range}`),
   providers: () => call<{ providers: ProviderStatus[] }>('GET', '/api/providers').then((r) => r.providers),
   profiles: () => call<{ profiles: Profile[] }>('GET', '/api/profiles').then((r) => r.profiles),

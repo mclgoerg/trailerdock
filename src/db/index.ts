@@ -462,6 +462,15 @@ const MIGRATIONS: string[] = [
   -- the generic addon (host) a new trailer came from; null for other sources and older events
   ALTER TABLE trailer_events ADD COLUMN source TEXT;
   `,
+  // The Library lists every answer of a profile and shows the language and source of its first stream. Reading the JSON
+  // bodies for that takes seconds on a cold page cache, so the stream name gets its own column and a covering index
+  // (an index on a JSON expression does not cover). Rows an older image writes leave it NULL and are read from the body.
+  `
+  ALTER TABLE idx_answers ADD COLUMN first_stream TEXT;
+  UPDATE idx_answers SET first_stream = body ->> '$.items[0].title' WHERE trailers > 0;
+  CREATE INDEX idx_answers_library ON idx_answers (profile_id, imdb_id, type, result, trailers, first_stream, fingerprint);
+  CREATE INDEX idx_titles_library ON idx_titles (imdb_id, type, title, year, released, requests, last_requested, first_seen);
+  `,
 ];
 
 export function openDb(path: string): Db {
