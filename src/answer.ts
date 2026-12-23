@@ -62,6 +62,11 @@ export function fingerprint(settings: Settings, publicUrl: string): string {
         [...coreProviders(settings)].sort(),
         publicUrl.replace(/\/+$/, ''),
         settings.unknownLanguageLastResort,
+        // The languages above are listed for the season fill too, so the switch itself has to count. Only when it is off:
+        // answers built with it on keep their fingerprint.
+        ...(!settings.fallbackEnabled && settings.fillMissingSeasons && settings.fallbackLanguages.length
+          ? ['no-fallback']
+          : []),
       ]),
     )
     .digest('hex')

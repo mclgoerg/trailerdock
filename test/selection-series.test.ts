@@ -606,6 +606,16 @@ describe('season fill', () => {
       const off = settingsSchema.parse({ fillMissingSeasons: false });
       expect(fingerprint(on, 'https://x')).not.toBe(fingerprint(off, 'https://x'));
     });
+
+    it('the fallback switch changes the fingerprint while the season fill is on, and answers built with it on keep theirs', () => {
+      const print = (over: object) =>
+        fingerprint(settingsSchema.parse({ fallbackLanguages: ['en'], ...over }), 'https://x');
+      expect(print({ fallbackEnabled: true })).not.toBe(print({ fallbackEnabled: false }));
+      expect(print({ fallbackEnabled: true })).toBe('14d9f4df5f8b');
+      // Without fallback languages the switch decides nothing.
+      const none = { fallbackLanguages: [] };
+      expect(print({ ...none, fallbackEnabled: true })).toBe(print({ ...none, fallbackEnabled: false }));
+    });
   });
 
   describe('season fill: the original language comes before the fallback list', () => {
