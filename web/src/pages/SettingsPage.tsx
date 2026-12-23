@@ -801,6 +801,23 @@ export function SettingsPage() {
                   onChange={(e) => set({ latestSeasonFirst: e.target.checked })}
                 />
               </label>
+              <label className="srow">
+                <span className="left">
+                  Last resort: language unknown
+                  <small>
+                    When a title would have no trailer at all, offer one whose audio language no source states
+                    (named "??"). Never used when a trailer in the preferred or a fallback language exists.
+                    Titles in Insights › Gaps can allow it one by one.
+                  </small>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  id="unknownLanguageLastResort"
+                  checked={!!draft.unknownLanguageLastResort}
+                  onChange={(e) => set({ unknownLanguageLastResort: e.target.checked })}
+                />
+              </label>
             </section>
 
             <section id="sources">

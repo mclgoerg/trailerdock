@@ -10,6 +10,7 @@ import type {
   Stats,
   Override,
   ServedAnswer,
+  TitleOverridesView,
   Profile,
   ProviderStatus,
   RequestRecord,
@@ -118,5 +119,19 @@ export const api = {
     call<void>('PUT', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
   unmuteTitle: (g: { profileId: string; type: string; imdbId: string }) =>
     call<void>('DELETE', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
+  /** Pin, hide or allow-unknown for a title (the answer is rebuilt from the stored candidates; nothing is fetched). */
+  setTitleOverride: (
+    t: { profileId: string; type: string; imdbId: string },
+    body: { action: 'pin' | 'hide' | 'allow-unknown'; key?: string },
+  ) => call<TitleOverridesView>('PUT', `/api/title-overrides/${t.profileId}/${t.type}/${t.imdbId}`, body),
+  clearTitleOverride: (
+    t: { profileId: string; type: string; imdbId: string },
+    action: 'pin' | 'hide' | 'allow-unknown',
+    key?: string,
+  ) =>
+    call<void>(
+      'DELETE',
+      `/api/title-overrides/${t.profileId}/${t.type}/${t.imdbId}?action=${action}${key ? `&key=${encodeURIComponent(key)}` : ''}`,
+    ),
   logUrl: (id: string) => `/api/requests/${id}/log.txt`,
 };

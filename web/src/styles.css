@@ -465,6 +465,7 @@ button:hover .disc {
   height: 17px;
 }
 .s-fallback,
+.s-language-unknown,
 .s-provider-error {
   color: var(--amber);
 }
@@ -1457,6 +1458,7 @@ a.back:hover {
   color: #6dfdc9;
 }
 .meta .s-fallback,
+.meta .s-language-unknown,
 .meta .s-provider-error {
   color: #ffcb82;
 }
@@ -3652,4 +3654,96 @@ h3.group {
 .tester .flex select {
   width: auto;
   flex: none;
+}
+/* Title overrides: pin and hide on Detail, hidden list, Allow on Gaps */
+.tile-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.tile-acts .btn {
+  min-height: 32px;
+  padding: 0 10px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 560;
+}
+.tile-acts .btn .icon {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  /* A pointer shows them on hover or focus; touch screens have no hover and always show them */
+  .tile .tile-acts {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .tile:hover .tile-acts,
+  .tile:focus-within .tile-acts {
+    opacity: 1;
+  }
+}
+.pinned-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 650;
+  background: var(--violet);
+  color: #0b0c10;
+}
+.pinned-badge .icon {
+  width: 13px;
+  height: 13px;
+}
+.hidden-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.hidden-line > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hidden-line ul {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.hidden-line li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.hidden-line li b,
+.hidden-line li small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.hidden-line li b {
+  color: var(--fg);
+  font-weight: 560;
+}
+.gaps-list .acts .btn.on {
+  border-color: var(--mint);
+  color: var(--mint);
 }

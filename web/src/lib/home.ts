@@ -123,6 +123,7 @@ export function resultCounts(stats: {
   misses: number;
   youtubeOnly: number;
   providerErrors: number;
+  languageUnknown?: number;
   partial: number;
 }): Record<string, number> {
   return {
@@ -131,6 +132,7 @@ export function resultCounts(stats: {
     fallback: stats.fallbacks,
     none: stats.misses,
     'provider-error': stats.providerErrors,
+    'language-unknown': stats.languageUnknown ?? 0,
     'youtube-only': stats.youtubeOnly,
     partial: stats.partial,
   };

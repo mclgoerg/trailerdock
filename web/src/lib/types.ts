@@ -132,6 +132,7 @@ export interface Stats {
   misses: number;
   youtubeOnly: number;
   providerErrors: number;
+  languageUnknown: number;
   partial: number;
   recent: DeliveredItem[];
   attention: AttentionItem[];
@@ -338,6 +339,27 @@ export interface ServedItem {
   source?: string;
   height?: number;
   fallback: boolean;
+  /** The name says `??`: no source states the audio language. */
+  languageUnknown?: boolean;
+  /** Key of the trailer for `PUT /api/title-overrides`; absent when the stored candidates no longer hold it. */
+  key?: string;
+}
+
+/** One trailer a title override names, with what the stored candidates say about it. */
+export interface OverrideTrailer {
+  key: string;
+  title: string | null;
+  source: string | null;
+  height: number | null;
+  /** The stored candidates no longer hold this trailer. */
+  gone?: boolean;
+}
+
+/** What a person pinned, hid or allowed for one title and profile. */
+export interface TitleOverridesView {
+  pin?: OverrideTrailer;
+  hidden: OverrideTrailer[];
+  allowUnknown: boolean;
 }
 
 export interface ServedAnswer {
@@ -357,8 +379,10 @@ export interface ServedAnswer {
     fallbackEnabled: boolean;
     fillMissingSeasons: boolean;
     latestSeasonFirst: boolean;
+    unknownLanguageLastResort: boolean;
   };
-  /** False while the profile's settings changed since the answer was built. */
+  /** False while the profile's settings or the title's overrides changed since the answer was built. */
   current: boolean;
+  overrides: TitleOverridesView;
   items: ServedItem[];
 }

@@ -32,12 +32,16 @@ export interface GapItem {
   asked: number;
   lastTs: number;
   candidates: GapSummary;
+  /** This title allows the last resort on its own (set with "Allow"). */
+  allowUnknown: boolean;
 }
 
 export interface GapsReport {
   range: '24h' | '7d' | '30d';
   profileId: string;
   profileName: string;
+  /** The profile's switch "Last resort: language unknown" is on: every title may be served that way. */
+  lastResort: boolean;
   index: { titles: number; withoutTrailer: number };
   items: GapItem[];
   counts: Partial<Record<GapKind, number>>;

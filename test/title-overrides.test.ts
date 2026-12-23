@@ -14,6 +14,7 @@ import {
   overridesHash,
   type TitleOverrides,
 } from '../src/title-overrides.js';
+import { causeLabel, whySentence } from '../web/src/lib/format.js';
 import { createApiHarness } from './helpers/config-api.js';
 
 const base: SelectionSettings = {
@@ -320,6 +321,23 @@ describe('the answer', () => {
     expect(overridesHash(over({ hidden: ['k1:a', 'k1:b'] }))).toBe(
       overridesHash(over({ hidden: ['k1:b', 'k1:a'] })),
     );
+  });
+});
+
+describe('what the UI says', () => {
+  it('a language-unknown answer is explained and counted as its own cause', () => {
+    expect(
+      whySentence({
+        result: 'language-unknown',
+        wanted: 'German',
+        chosen: { language: 'Language unknown', provider: 'IMDb' },
+        fallbackEnabled: false,
+      }),
+    ).toBe(
+      'No source has a German trailer. The IMDb trailer is served as a last resort: no source states its audio language.',
+    );
+    expect(causeLabel('language-unknown', 1)).toBe('1 language unknown');
+    expect(causeLabel('language-unknown', 1200)).toBe('1,200 language unknown');
   });
 });
 

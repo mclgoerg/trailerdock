@@ -9,7 +9,7 @@ import { Link, useRouter } from '../router';
 
 const PAGE = 40;
 const REFRESH_MS = 10_000;
-const RESULTS = ['preferred', 'fallback', 'youtube-only', 'none', 'provider-error'];
+const RESULTS = ['preferred', 'fallback', 'language-unknown', 'youtube-only', 'none', 'provider-error'];
 
 function Row({ g, showProfile }: { g: HistoryGroup<RequestSummary>; showProfile: boolean }) {
   const { r, n } = g;

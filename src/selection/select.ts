@@ -1,13 +1,6 @@
 import type { Quality } from '../hls/rewrite.js';
 import type { AudioInfo, Candidate, MediaType } from '../providers/types.js';
-import {
-  candidateKey,
-  HIDDEN_REASON,
-  listable,
-  pickLastResort,
-  UNKNOWN_LANGUAGE,
-  type Curation,
-} from './curation.js';
+import { candidateKey, HIDDEN_REASON, listable, pickLastResort, type Curation } from './curation.js';
 import { mergeInto, sameTrailer } from './dedupe.js';
 import { parseLabel, type SourceLabel } from './label.js';
 import { matchLanguage, matchRank, type LangMatch } from './language.js';
