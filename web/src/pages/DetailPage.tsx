@@ -126,7 +126,8 @@ function shownFromServed(record: RequestRecord, served: ServedAnswer): Shown[] {
       height: item.height,
       season: item.season,
       source,
-      preferred: language === preferredBase(record),
+      // Judged by the stored answer, not by the settings the old request ran with.
+      preferred: !item.fallback,
       spec: {
         title: `${name} · ${item.title}`,
         url: item.url,
@@ -212,8 +213,8 @@ function OdinList({ record, shown }: { record: RequestRecord; shown: Shown[] }) 
       <div className="head">
         <h2>As Odin shows it</h2>
       </div>
-      <div className="odin">
-        <div className="odin-list" role="list" aria-label="Stream names as Odin lists them">
+      <div className="d-odin">
+        <div className="d-odin-list" role="list" aria-label="Stream names as Odin lists them">
           <small>Trailers · {record.title ?? record.imdbId}</small>
           {shown.map((s, i) => (
             <div key={s.n} role="listitem" title={s.name}>
@@ -222,7 +223,7 @@ function OdinList({ record, shown }: { record: RequestRecord; shown: Shown[] }) 
             </div>
           ))}
         </div>
-        <ul className="odin-notes">
+        <ul className="d-odin-notes">
           {first && (
             <li>
               <b>
@@ -243,7 +244,9 @@ function OdinList({ record, shown }: { record: RequestRecord; shown: Shown[] }) 
           {episodeSeasons.length > 0 && (
             <li className="warn">
               <b>
-                {capitalize(seasonsText(episodeSeasons.map((s) => s.season!)))} come from episode pages ("
+                {capitalize(seasonsText(episodeSeasons.map((s) => s.season!)))}{' '}
+                {new Set(episodeSeasons.map((s) => s.season)).size === 1 ? 'comes' : 'come'} from episode
+                pages ("
                 {EPISODE_TITLE.exec(episodeSeasons[0]!.info)![0]}").
               </b>
               <small>These may be episode previews rather than season trailers.</small>
@@ -256,7 +259,7 @@ function OdinList({ record, shown }: { record: RequestRecord; shown: Shown[] }) 
 }
 
 /** Per provider what it said for this request; sources with the same note are listed together. */
-function SourcesSaid({ record }: { record: RequestRecord }) {
+function SourcesSaid({ record, atRequest }: { record: RequestRecord; atRequest: boolean }) {
   const rows: { names: string[]; note: string; status: string; ids: string[] }[] = [];
   for (const p of record.providers) {
     if (p.kind !== 'direct') continue;
@@ -279,7 +282,7 @@ function SourcesSaid({ record }: { record: RequestRecord }) {
   const kind = record.type === 'series' ? 'show' : 'movie';
   return (
     <section className="sources-said">
-      <h2>What each source said</h2>
+      <h2>{atRequest ? `At the request, ${relativeTime(record.ts)}` : 'What each source said'}</h2>
       <ul>
         {rows.map((r) => (
           <li key={r.ids.join()} className={r.status === 'failed' || r.status === 'timeout' ? 'bad' : ''}>
@@ -492,7 +495,9 @@ export function DetailPage({ id }: { id: string }) {
   const first = shown[0];
   const output = JSON.stringify({ trailerStreams: record.output.trailerStreams }, null, 2);
   const name = record.title ?? record.imdbId;
-  const wanted = languageName(record.settings.preferredLanguage.split('-')[0]!);
+  // What the sentence is judged by: the profile's settings now for what is served now, else the request's own.
+  const cfg = showing === 'served' && served ? served.settings : record.settings;
+  const wanted = languageName(cfg.preferredLanguage.split('-')[0]!);
 
   async function rerun() {
     setBusy(true);
@@ -542,15 +547,14 @@ export function DetailPage({ id }: { id: string }) {
             height: first.height,
           },
     items,
-    fillMissingSeasons: record.type === 'series' && record.settings.fillMissingSeasons,
-    latestSeasonFirst: record.settings.latestSeasonFirst,
+    latestSeasonFirst: cfg.latestSeasonFirst,
     failedProvider: (() => {
       const failed = record.providers.find(
         (p) => p.kind === 'direct' && (p.status === 'failed' || p.status === 'timeout'),
       );
       return failed ? providerName(failed.providerId) : undefined;
     })(),
-    fallbackEnabled: record.settings.fallbackEnabled,
+    fallbackEnabled: cfg.fallbackEnabled,
   });
 
   return (
@@ -595,6 +599,10 @@ export function DetailPage({ id }: { id: string }) {
             {record.year && <span>{record.year}</span>}
             <span>{record.type === 'movie' ? 'Movie' : 'Series'}</span>
             <span title={absoluteTime(when)}>{relativeTime(when)}</span>
+            {showing === 'served' && served && !served.current && (
+              <span className="chip warn">Republishing with new settings</span>
+            )}
+            {showing === 'served' && served?.provisional && <span className="chip warn">Provisional</span>}
           </div>
           {record.type === 'series' && <SeasonStrip shown={shown} />}
           <div className="actions">
@@ -671,7 +679,7 @@ export function DetailPage({ id }: { id: string }) {
         )}
 
         {shown.length > 0 && <OdinList record={record} shown={shown} />}
-        {shown.length === 0 && <SourcesSaid record={record} />}
+        {shown.length === 0 && <SourcesSaid record={record} atRequest={delivered.length > 0} />}
 
         <Why record={record} />
 

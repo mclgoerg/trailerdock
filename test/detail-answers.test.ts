@@ -103,6 +103,56 @@ describe('GET /api/answers/:type/:imdbId', () => {
     expect((await t.api('GET', '/api/answers/series/tt0944947')).res.statusCode).toBe(200);
   });
 
+  it('takes the container from the candidate of the same source, not just the same title', async () => {
+    const world = await t.open();
+    const candidate = (providerId: string, sourceLabel: string, container: string) => ({
+      id: providerId,
+      providerId,
+      sourceLabel,
+      title: 'Annie Hall · Trailer',
+      container,
+      audio: [],
+    });
+    const db = world.services.db;
+    db.prepare(
+      `INSERT INTO idx_candidates (imdb_id, type, provider_id, languages, outcome, at) VALUES ('tt0075686', 'movie', ?, 'de-DE', ?, 1)`,
+    ).run(
+      'itunes',
+      JSON.stringify({ status: 'ok', candidates: [candidate('itunes', 'iTunes', 'mp4')], notes: [] }),
+    );
+    db.prepare(
+      `INSERT INTO idx_candidates (imdb_id, type, provider_id, languages, outcome, at) VALUES ('tt0075686', 'movie', ?, 'de-DE', ?, 1)`,
+    ).run(
+      'apple-tv',
+      JSON.stringify({ status: 'ok', candidates: [candidate('apple-tv', 'Apple TV', 'hls')], notes: [] }),
+    );
+    db.prepare(
+      `INSERT INTO idx_answers (profile_id, imdb_id, type, fingerprint, body, result, reason, trailers, built_at, fresh_until, provisional)
+       VALUES (?, 'tt0075686', 'movie', 'x', ?, 'preferred', '', 2, 1, 2, 1)`,
+    ).run(
+      world.profileId,
+      JSON.stringify({
+        name: 'Annie Hall',
+        items: [
+          {
+            title: 'Trailer · DE · Apple TV',
+            url: 'u1',
+            description: 'Annie Hall · Trailer · Apple TV · German audio (track) · 1080p',
+          },
+          {
+            title: 'Trailer · DE · iTunes',
+            url: 'u2',
+            description: 'Annie Hall · Trailer · iTunes · German audio (track) · 720p',
+          },
+        ],
+      }),
+    );
+    const { body } = await t.api('GET', '/api/answers/movie/tt0075686');
+    expect(body.items.map((i: { container: string }) => i.container)).toEqual(['hls', 'mp4']);
+    expect(body.provisional).toBe(true);
+    expect(body.settings).toMatchObject({ preferredLanguage: 'de-DE', fillMissingSeasons: true });
+  });
+
   it('marks an answer built with other settings as not current', async () => {
     const world = await t.open();
     world.services.db
@@ -147,7 +197,6 @@ describe('the Detail summary', () => {
         wanted: 'German',
         chosen: { language: 'English', provider: 'Filmstarts', evidence: 'provider-default' },
         items: [...gotItems, ...german],
-        fillMissingSeasons: true,
         fallbackEnabled: false,
       }),
     ).toBe(
@@ -161,12 +210,29 @@ describe('the Detail summary', () => {
         result: 'preferred',
         wanted: 'German',
         items: [german[0]!, { ...gotItems[0]!, season: 1 }],
-        fillMissingSeasons: true,
         latestSeasonFirst: true,
         fallbackEnabled: false,
       }),
     ).toBe(
       'German trailers for season 6 (Filmstarts). Season 1 has none in German, so it gets English (fill missing seasons). Latest season first puts S6 first.',
+    );
+  });
+
+  it('keeps trailers without a season out of the season sentence and calls them fallback', () => {
+    expect(
+      whySentence({
+        result: 'preferred',
+        wanted: 'German',
+        items: [
+          { language: 'German', preferred: true, season: 6, provider: 'Filmstarts' },
+          { language: 'German', preferred: true, provider: 'MUBI' },
+          { language: 'English', preferred: false, season: 1, provider: 'Filmstarts' },
+          { language: 'English', preferred: false, provider: 'Apple TV' },
+        ],
+        fallbackEnabled: true,
+      }),
+    ).toBe(
+      'German trailers for season 6 (Filmstarts). +1 German trailer (MUBI). Season 1 has none in German, so it gets English (fill missing seasons). 1 more in English (fallback). Spoiler-safe order puts S6 first.',
     );
   });
 

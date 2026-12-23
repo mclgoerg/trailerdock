@@ -330,6 +330,13 @@ export interface ServedAnswer {
   builtAt: number;
   freshUntil: number;
   provisional: boolean;
+  /** The profile's settings now (what the sentence and the strip are judged by). */
+  settings: {
+    preferredLanguage: string;
+    fallbackEnabled: boolean;
+    fillMissingSeasons: boolean;
+    latestSeasonFirst: boolean;
+  };
   /** False while the profile's settings changed since the answer was built. */
   current: boolean;
   items: ServedItem[];

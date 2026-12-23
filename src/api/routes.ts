@@ -529,6 +529,13 @@ export function registerApi(
         builtAt: row.builtAt,
         freshUntil: row.freshUntil,
         provisional: row.provisional,
+        /** The profile's settings as they are now (the answer may still be built with older ones). */
+        settings: {
+          preferredLanguage: profile.settings.preferredLanguage,
+          fallbackEnabled: profile.settings.fallbackEnabled,
+          fillMissingSeasons: profile.settings.fillMissingSeasons,
+          latestSeasonFirst: profile.settings.latestSeasonFirst,
+        },
         /** False while the profile's settings changed since the answer was built (it is republished soon). */
         current: row.fingerprint === fingerprint(profile.settings, env.PUBLIC_URL),
         items: row.body.items.map((item, i) => ({
@@ -538,8 +545,10 @@ export function registerApi(
           thumbnail: item.thumbnail,
           url: item.url,
           // `/play` redirects, so the URL alone does not say what the player gets: the stored candidate does.
-          container: candidates.find((c) => c.title && item.description?.startsWith(`${c.title} · `))
-            ?.container,
+          container: candidates.find(
+            (c) =>
+              c.title && item.description?.startsWith(`${c.title} · ${c.sourceLabel ?? c.providerId} · `),
+          )?.container,
           ...describeItem(item),
         })),
       });

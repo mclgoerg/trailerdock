@@ -206,32 +206,39 @@ export function seasonsText(seasons: number[]): string {
 
 const unique = <T>(values: T[]): T[] => [...new Set(values)];
 
-/** The extra sentences when the answer holds preferred-language trailers and fill or fallback ones. */
-function mixedSentence(
-  items: AnswerItem[],
-  wanted: string,
-  fill: boolean,
-  latestFirst: boolean | undefined,
-): string {
+/** `1 German trailer (MUBI)`: a count, the language and the sources. */
+const countText = (items: AnswerItem[], language: string): string =>
+  `${items.length} ${language} trailer${items.length === 1 ? '' : 's'} (${unique(items.map((i) => i.provider)).join(', ')})`;
+
+/**
+ * The sentences when the answer holds preferred-language trailers and others. A season without a preferred trailer is
+ * filled from another language; a trailer without a season is a fallback.
+ */
+function mixedSentence(items: AnswerItem[], wanted: string, latestFirst: boolean | undefined): string {
+  const seasoned = (list: AnswerItem[]) => list.filter((i) => i.season !== undefined);
+  const plain = (list: AnswerItem[]) => list.filter((i) => i.season === undefined);
   const preferred = items.filter((i) => i.preferred);
   const others = items.filter((i) => !i.preferred);
-  const seasons = (list: AnswerItem[]) => list.flatMap((i) => (i.season === undefined ? [] : [i.season]));
-  const providers = unique(preferred.map((i) => i.provider)).join(', ');
-  const languages = unique(others.map((i) => i.language)).join(' and ');
+  const seasonsOf = (list: AnswerItem[]) => list.map((i) => i.season!);
   const parts: string[] = [];
-  parts.push(
-    seasons(preferred).length
-      ? `${wanted} trailers for ${seasonsText(seasons(preferred))} (${providers}).`
-      : `${preferred.length} ${wanted} trailer${preferred.length === 1 ? '' : 's'} (${providers}).`,
-  );
-  const how = fill ? 'fill missing seasons' : 'fallback';
-  if (seasons(others).length) {
-    const text = seasonsText(seasons(others));
+  if (seasoned(preferred).length) {
+    const providers = unique(seasoned(preferred).map((i) => i.provider)).join(', ');
+    parts.push(`${wanted} trailers for ${seasonsText(seasonsOf(seasoned(preferred)))} (${providers}).`);
+  }
+  if (plain(preferred).length)
+    parts.push(`${seasoned(preferred).length ? '+' : ''}${countText(plain(preferred), wanted)}.`);
+  if (seasoned(others).length) {
+    const fill = seasoned(others);
+    const text = seasonsText(seasonsOf(fill));
+    const one = unique(seasonsOf(fill)).length === 1;
+    const languages = unique(fill.map((i) => i.language)).join(' and ');
     parts.push(
-      `${text[0]!.toUpperCase()}${text.slice(1)} ${seasons(others).length === 1 ? 'has' : 'have'} none in ${wanted}, so ${seasons(others).length === 1 ? 'it gets' : 'they get'} ${languages} (${how}).`,
+      `${text[0]!.toUpperCase()}${text.slice(1)} ${one ? 'has' : 'have'} none in ${wanted}, so ${one ? 'it gets' : 'they get'} ${languages} (fill missing seasons).`,
     );
-  } else {
-    parts.push(`${others.length} more in ${languages} (${how}).`);
+  }
+  if (plain(others).length) {
+    const languages = unique(plain(others).map((i) => i.language)).join(' and ');
+    parts.push(`${plain(others).length} more in ${languages} (fallback).`);
   }
   const first = items[0]?.season;
   if (first !== undefined)
@@ -250,7 +257,6 @@ export function whySentence(input: {
   chosen?: { language: string; provider: string; evidence?: string; height?: number };
   /** Every trailer of the answer, in order. */
   items?: AnswerItem[];
-  fillMissingSeasons?: boolean;
   latestSeasonFirst?: boolean;
   failedProvider?: string;
   fallbackEnabled: boolean;
@@ -261,7 +267,7 @@ export function whySentence(input: {
     items.some((i) => !i.preferred) &&
     (result === 'preferred' || result === 'fallback')
   )
-    return mixedSentence(items, wanted, !!input.fillMissingSeasons, input.latestSeasonFirst);
+    return mixedSentence(items, wanted, input.latestSeasonFirst);
   if (chosen && (result === 'preferred' || result === 'fallback')) {
     const how = EVIDENCE_TEXT[chosen.evidence ?? ''];
     const lead =

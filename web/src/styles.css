@@ -1639,12 +1639,12 @@ pre {
 .seasons b.fill {
   background: var(--amber);
 }
-.odin {
+.d-odin {
   display: grid;
   gap: 24px;
   align-items: start;
 }
-.odin-list {
+.d-odin-list {
   display: grid;
   gap: 8px;
   max-width: 380px;
@@ -1654,11 +1654,11 @@ pre {
   background: #000;
   color: #fff;
 }
-.odin-list small,
-.odin-list i {
+.d-odin-list small,
+.d-odin-list i {
   color: #b0b6c1;
 }
-.odin-list div {
+.d-odin-list div {
   display: flex;
   gap: 12px;
   padding: 9px 12px;
@@ -1668,28 +1668,28 @@ pre {
   white-space: nowrap;
   overflow: hidden;
 }
-.odin-list i {
+.d-odin-list i {
   font-style: normal;
   font-size: 12px;
   min-width: 10px;
 }
-.odin-notes {
+.d-odin-notes {
   margin: 0;
   padding: 0;
   list-style: none;
   align-self: center;
 }
-.odin-notes li {
+.d-odin-notes li {
   display: grid;
   gap: 2px;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
-.odin-notes small {
+.d-odin-notes small {
   color: var(--muted);
 }
-.odin-notes .warn b {
+.d-odin-notes .warn b {
   color: var(--amber);
 }
 .sources-said {
@@ -1722,7 +1722,7 @@ pre {
   color: var(--muted);
 }
 @media (min-width: 930px) {
-  .odin {
+  .d-odin {
     grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
     gap: 6%;
   }
