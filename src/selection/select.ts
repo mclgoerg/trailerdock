@@ -31,7 +31,7 @@ export interface SelectionSettings {
    * languages (independent of `fallbackEnabled`, which still decides a series with no preferred trailer at all).
    */
   fillMissingSeasons?: boolean;
-  /** A title that would have no trailer gets one whose audio language no source states (`unknownLanguage` in the answer). */
+  /** A title that would have no trailer gets one whose audio language no source states (named `??`, result `language-unknown`). */
   unknownLanguageLastResort?: boolean;
 }
 
@@ -459,9 +459,9 @@ export function selectTrailers(
   const pin = curation?.pin && !hidden.has(curation.pin) ? curation.pin : undefined;
   let limited = chosen;
   if (pin) {
-    const kept = chosen.find((q) => candidateKey(q.candidate) === pin);
+    const already = chosen.find((q) => candidateKey(q.candidate) === pin);
     const stored = candidates.flatMap((c, index) => (c.url && candidateKey(c) === pin ? [index] : []));
-    const first = kept ?? qualified.find((q) => stored.includes(q.index));
+    const first = already ?? qualified.find((q) => stored.includes(q.index));
     const entry =
       first ??
       (stored.length
@@ -476,7 +476,7 @@ export function selectTrailers(
           })()
         : undefined);
     if (entry) {
-      const rest = chosen.filter((q) => q !== kept);
+      const rest = chosen.filter((q) => q !== already);
       for (const q of rest.slice(cap - 1))
         reasons.set(q.index, 'over limit (a pinned trailer took the slot)');
       limited = [{ ...entry, note: 'pinned by you' }, ...rest.slice(0, cap - 1)];
