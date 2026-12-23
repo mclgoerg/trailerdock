@@ -3274,10 +3274,14 @@ h3.group {
   display: flex;
   gap: 4px;
   flex-wrap: nowrap;
-  overflow-x: auto;
+  overflow: auto hidden;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -1px var(--line);
   margin: 0 0 20px;
+}
+.insights #tabpanel {
+  /* a tab that is still loading must not shorten the page: the scroll position would jump */
+  min-height: 100vh;
 }
 .insights .tabs::-webkit-scrollbar {
   display: none;
@@ -3290,7 +3294,6 @@ h3.group {
   font: inherit;
   font-weight: 600;
   padding: 0 12px;
-  margin-bottom: -1px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -3823,9 +3826,9 @@ h3.group {
 .library .tabs {
   display: flex;
   gap: 6px;
-  overflow-x: auto;
+  overflow: auto hidden;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -1px var(--line);
   margin: 18px 0 20px;
 }
 .library .tabs::-webkit-scrollbar {
@@ -3838,7 +3841,6 @@ h3.group {
   gap: 8px;
   min-height: 44px;
   padding: 0 12px;
-  margin-bottom: -1px;
   border-bottom: 2px solid transparent;
   color: var(--muted);
   font-weight: 600;

@@ -119,7 +119,9 @@ export function InsightsPage() {
   // Links like /insights#budget open the fold that holds the target once the page is there.
   const loaded = !!data;
   useEffect(() => {
-    if (loaded) revealId(window.location.hash.slice(1));
+    const hash = window.location.hash.slice(1);
+    // A tab's own hash must not scroll: it would jump on every click on that tab.
+    if (loaded && !TABS.some((t) => t.id === hash)) revealId(hash);
   }, [loaded, tab]);
   // On a narrow screen the tab row scrolls: keep the open tab in view.
   useEffect(() => {
