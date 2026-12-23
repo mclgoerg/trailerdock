@@ -13,6 +13,7 @@ import { hourKey } from '../counters.js';
 import { dailyCapOf, UPSTREAM_NAMES } from '../net/upstreams.js';
 import { redactDeep } from '../log/redact.js';
 import { parseImdbId } from '../resolve.js';
+import { previewAnswer } from '../preview.js';
 import type { Services } from '../services.js';
 import { languageCoverage } from '../languages.js';
 import { defaultProvidersFor, optInProvidersFor } from '../providers/index.js';
@@ -37,6 +38,17 @@ const resolveBody = z
   .object({
     imdbId: z.string().trim().max(40),
     type: z.enum(['movie', 'series']).default('movie'),
+    profileId: z.string().regex(PROFILE_ID).optional(),
+  })
+  .strict();
+
+const previewBody = z
+  .object({
+    imdbId: z.string().trim().max(40),
+    // Absent: the type the index knows (films first).
+    type: z.enum(['movie', 'series']).optional(),
+    // The unsaved settings of the form; absent: the profile's saved settings.
+    settings: z.unknown().optional(),
     profileId: z.string().regex(PROFILE_ID).optional(),
   })
   .strict();
@@ -689,5 +701,81 @@ export function registerApi(
     const profileId = body.profileId ?? profiles.list()[0]!.id;
     if (!profiles.get(profileId)) return reply.code(404).send({ error: 'not found' });
     return redactDeep((await resolver.resolve({ profileId, imdbId, type: body.type })).record);
+  });
+
+  // ---- Settings: provider numbers, dry run, Connect ----
+
+  /** Per source: what it supports for a language, 7-day outcomes and speed, unique preferred wins. Small aggregates only. */
+  app.get<{ Querystring: { language?: string } }>('/api/provider-stats', async (req, reply) => {
+    const language = req.query.language ?? profiles.list()[0]?.settings.preferredLanguage ?? 'en-US';
+    if (typeof language !== 'string' || language.length > 35 || !parseTag(language))
+      return reply.code(400).send({
+        error: 'validation',
+        issues: [{ path: 'language', message: 'must be a BCP-47 tag' }],
+      });
+    const wins = uniqueWins.get();
+    const health = services.insights.providerHealth(7);
+    return {
+      days: 7,
+      uniqueWins: wins ? { days: wins.days, preferred: wins.preferred } : null,
+      providers: registry.providers
+        .filter((p) => p.kind === 'direct')
+        .map((p) => {
+          const h = health.find((x) => x.id === p.id);
+          return {
+            id: p.id,
+            // The media types the source delivers for this language (a source that supports one type is "films only" or
+            // "series only").
+            types: (['movie', 'series'] as const).filter((t) => p.supports(language, t)),
+            ok: h?.ok ?? 0,
+            empty: h?.empty ?? 0,
+            failed: (h?.failed ?? 0) + (h?.timeout ?? 0),
+            avgMs: h?.avgMs ?? null,
+            uniqueWins: wins ? (wins.byProvider[p.id] ?? 0) : null,
+          };
+        }),
+    };
+  });
+  /**
+   * Dry run: the answer the unsaved settings would give for a title, selected from the stored candidates. Works for a
+   * profile the environment manages too (it saves nothing). No upstream request, no write.
+   */
+  app.post('/api/preview', async (req, reply) => {
+    const body = previewBody.parse(req.body ?? {});
+    const imdbId = parseImdbId(body.imdbId);
+    if (!imdbId) return badId(reply);
+    const profile = profiles.get(body.profileId ?? profiles.list()[0]!.id);
+    if (!profile) return reply.code(404).send({ error: 'not found' });
+    const settings = settingsSchema.parse(body.settings ?? profile.settings);
+    assertProviders(settings.enabledProviders);
+    const types = body.type ? [body.type] : (['movie', 'series'] as const);
+    const run = (type: 'movie' | 'series') => {
+      const rows = indexReader.candidates(imdbId, type);
+      return previewAnswer({
+        settings,
+        imdbId,
+        type,
+        rows,
+        info: indexReader.title(imdbId, type),
+        registry,
+        now: Date.now(),
+      });
+    };
+    const first = run(types[0]!);
+    return { imdbId, ...(first.indexed || types.length < 2 ? first : run(types[1]!)) };
+  });
+
+  /** Is AIOMetadata asking? The last meta request, the traffic of 24 h and how much of it was answered warm. */
+  app.get('/api/connect', async () => {
+    services.metrics.flush();
+    const traffic = services.insights.aiometadata(24);
+    const last = services.readDb.prepare('SELECT MAX(last_requested) AS at FROM idx_titles').get() as {
+      at: number | null;
+    };
+    return {
+      lastRequestAt: last.at ? Number(last.at) : null,
+      answers24h: traffic.hours.reduce((n, h) => n + h.answers, 0),
+      warmShare: traffic.coldWarm.warmShare,
+    };
   });
 }

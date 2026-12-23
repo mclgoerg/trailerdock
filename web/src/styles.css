@@ -3284,3 +3284,238 @@ h3.group {
     gap: 8px;
   }
 }
+
+/* Settings: provider rows with the last 7 days, the dry run, Connect */
+#sources .srow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  min-height: 0;
+  padding: 10px 0;
+}
+#sources .srow .pname {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#sources .srow .coreChip {
+  min-height: 0;
+  margin-top: 0;
+  line-height: 1.4;
+}
+#sources .srow .pstats {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 13px;
+  font-weight: 430;
+  color: var(--muted);
+}
+#sources .srow .pstats em {
+  font-style: normal;
+  color: var(--amber);
+}
+#sources .srow .win {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+#sources .srow .win .bar {
+  display: block;
+  width: 72px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+#sources .srow .win .bar b {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+}
+#sources .srow > input {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+#sources .srowHead {
+  display: none;
+}
+@media (min-width: 940px) {
+  #sources .srow,
+  #sources .srowHead {
+    grid-template-columns: minmax(0, 1fr) 170px 190px 50px 46px;
+    gap: 16px;
+  }
+  #sources .srowHead {
+    display: grid;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  #sources .srow .pstats {
+    display: contents;
+  }
+  #sources .srow .left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  #sources .srow .win {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #sources .srow .found {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #sources .srow .speed {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  #sources .srow > input {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  #sources .srow .pstats > span {
+    align-self: center;
+    font-size: 13px;
+    font-weight: 430;
+    color: var(--muted);
+  }
+}
+.layout section.dryrun {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.dryrun h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.dryrun .pill.new {
+  margin-left: 4px;
+  color: var(--violet, #b49bff);
+  background: color-mix(in srgb, var(--violet, #b49bff) 18%, transparent);
+}
+.tester {
+  display: grid;
+  gap: 12px;
+}
+.tester .flex {
+  flex-wrap: wrap;
+}
+.tester .flex input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.tester .testResult {
+  display: grid;
+  gap: 8px;
+}
+.tester .testResult p {
+  margin: 0;
+}
+.tester .odin-list {
+  color: #fff;
+  max-width: 420px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #000;
+  display: grid;
+  gap: 8px;
+}
+.tester .odin-list ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.tester .odin-list li {
+  color: #fff;
+  background: #1d2025;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.tester .odin-list small,
+.tester .odin-list p {
+  color: #9aa0a6;
+  margin: 0;
+}
+.tester .odin-list li .n {
+  color: #9aa0a6;
+  font-size: 12px;
+  min-width: 10px;
+}
+#setup .steps {
+  display: grid;
+  gap: 14px;
+}
+#setup .step {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+#setup .step .no {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--bg);
+  font-size: 14px;
+}
+#setup .step h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+#setup .step p {
+  margin: 0 0 10px;
+}
+#setup .step .flex input {
+  flex: 1;
+  min-width: 0;
+}
+#setup .checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+#setup .checks li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+#setup .checks li .icon {
+  flex: none;
+  margin-top: 2px;
+}
+#setup .checks li.ok .icon {
+  color: var(--mint);
+}
+#setup .checks li.warn .icon,
+#setup .checks li.wait .icon {
+  color: var(--amber);
+}
+.tester .flex select {
+  width: auto;
+  flex: none;
+}
