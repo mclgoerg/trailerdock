@@ -163,7 +163,40 @@ export function createGaps({
     return { summary, onlyUnknownAudio, unknownFile };
   }
 
+  type Row = Omit<GapItem, 'kind' | 'candidates' | 'asked' | 'allowUnknown' | 'unknownFile'> & {
+    n: number;
+  };
+  /** Reads the stored candidates of each row; `yieldIfDue()` is awaited between titles. */
+  async function items(profileId: string, rows: Row[], yieldIfDue: () => Promise<void>): Promise<GapItem[]> {
+    const allowed = overrides.allowedUnknown(profileId);
+    const out: GapItem[] = [];
+    for (const { n, ...r } of rows) {
+      const { summary, onlyUnknownAudio, unknownFile } = summaryOf(r.imdbId, r.type);
+      out.push({
+        ...r,
+        asked: Number(n),
+        lastTs: Number(r.lastTs),
+        kind: gapKind(r.reason, summary, onlyUnknownAudio),
+        candidates: summary,
+        allowUnknown: allowed.has(`${r.type}:${r.imdbId}`),
+        unknownFile,
+      });
+      await yieldIfDue();
+    }
+    return out;
+  }
+  const mostAsked = (
+    profileId: string,
+    days: number,
+    limit: number,
+    yieldIfDue: () => Promise<void> = async () => {},
+  ) =>
+    items(profileId, asked.all(profileId, now() - days * 86400_000, limit) as unknown as Row[], yieldIfDue);
+
   return {
+    /** The most-asked titles alone: what a few rows cost, without the muted list and the index counts. */
+    mostAsked,
+
     /**
      * `yieldIfDue()` is awaited between titles: each one reads its stored provider answers, which is a cold-cache disk read
      * per title (the serving thread passes its slice scheduler).
@@ -174,34 +207,14 @@ export function createGaps({
       lastResort = false,
       yieldIfDue: () => Promise<void> = async () => {},
     ): Promise<GapsReport> {
-      type Row = Omit<GapItem, 'kind' | 'candidates' | 'asked' | 'allowUnknown' | 'unknownFile'> & {
-        n: number;
-      };
-      const allowed = overrides.allowedUnknown(profileId);
-      const toItem = ({ n, ...r }: Row): GapItem => {
-        const { summary, onlyUnknownAudio, unknownFile } = summaryOf(r.imdbId, r.type);
-        return {
-          ...r,
-          asked: Number(n),
-          lastTs: Number(r.lastTs),
-          kind: gapKind(r.reason, summary, onlyUnknownAudio),
-          candidates: summary,
-          allowUnknown: allowed.has(`${r.type}:${r.imdbId}`),
-          unknownFile,
-        };
-      };
-      const items: GapItem[] = [];
-      for (const row of asked.all(profileId, now() - days * 86400_000, LIMIT) as unknown as Row[]) {
-        items.push(toItem(row));
-        await yieldIfDue();
-      }
-      const muted: GapItem[] = [];
-      for (const row of mutedRows.all(profileId, MUTED_LIMIT) as unknown as Row[]) {
-        muted.push(toItem(row));
-        await yieldIfDue();
-      }
+      const listed = await mostAsked(profileId, days, LIMIT, yieldIfDue);
+      const muted = await items(
+        profileId,
+        mutedRows.all(profileId, MUTED_LIMIT) as unknown as Row[],
+        yieldIfDue,
+      );
       const counts: Partial<Record<GapKind, number>> = {};
-      for (const i of items) counts[i.kind] = (counts[i.kind] ?? 0) + 1;
+      for (const i of listed) counts[i.kind] = (counts[i.kind] ?? 0) + 1;
       // A title served only as a last resort (language unknown) is still a gap: no trailer in a language anyone vouches for.
       const byResult = Object.entries(await answerCounts(profileId));
       const titles = byResult.reduce((n, [, c]) => n + c.n, 0);
@@ -213,7 +226,7 @@ export function createGaps({
         profileId,
         lastResort,
         index: { titles, withoutTrailer: bare },
-        items,
+        items: listed,
         counts,
         muted,
       };

@@ -45,6 +45,10 @@ export interface RequestOptions {
    * lookup that refuses (and never re-resolves) loopback, private, link-local, ULA, CGNAT, multicast and reserved ranges.
    */
   publicOnly?: boolean;
+  /** Hosts an operator listed as private targets: a hop to one of them may use http and a non-public address. */
+  privateHosts?: readonly string[];
+  /** `false`: a redirect answer is returned as it is (a POST with secrets is never sent on elsewhere). */
+  redirects?: false;
   /** `POST` with a string body (JSON APIs such as JustWatch's GraphQL). Redirects are followed as GET. */
   /** Retry once after a 429 (default). Off for callers that treat 429 as "stop asking". */
   retry429?: boolean;
@@ -180,12 +184,18 @@ export function isPublicAddress(address: string): boolean {
 
 const BLOCKED_NAME = /(^|\.)(localhost|internal|local|localdomain|lan|home\.arpa)$/;
 
+/** A URL hostname without the brackets of an IPv6 literal. */
+export const bareHost = (host: string): string => host.replace(/^\[|\]$/g, '').toLowerCase();
+
+/** True when a literal host is refused outright: a non-public IP literal or a local-looking name. */
+export function isBlockedLiteral(host: string): boolean {
+  const bare = bareHost(host);
+  return isIP(bare) ? !isPublicAddress(bare) : BLOCKED_NAME.test(bare);
+}
+
 /** Literal hosts that are rejected before any connection: IP literals in blocked ranges and local-looking names. */
 function assertPublicLiteral(host: string): void {
-  const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
-  if (isIP(bare) ? !isPublicAddress(bare) : BLOCKED_NAME.test(bare)) {
-    throw new HttpError(`blocked host ${host}`, 'blocked');
-  }
+  if (isBlockedLiteral(host)) throw new HttpError(`blocked host ${host}`, 'blocked');
 }
 
 type LookupCallback = (
@@ -273,13 +283,19 @@ export function createHttp(fetchImpl: FetchLike = defaultFetch, observe?: Reques
     } catch {
       throw new HttpError(`invalid URL`, 'invalid');
     }
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    const listed = !!options.privateHosts && hostAllowed(bareHost(parsed.hostname), options.privateHosts);
+    const publicOnly = options.publicOnly && !listed;
+    if (
+      !(parsed.protocol === 'https:' || (listed && parsed.protocol === 'http:')) ||
+      parsed.username ||
+      parsed.password
+    ) {
       throw new HttpError(`blocked URL scheme or credentials`, 'blocked');
     }
     if (options.allowHosts && !hostAllowed(parsed.hostname, options.allowHosts)) {
       throw new HttpError(`host not allowed: ${parsed.hostname}`, 'blocked');
     }
-    if (options.publicOnly) assertPublicLiteral(parsed.hostname);
+    if (publicOnly) assertPublicLiteral(parsed.hostname);
 
     const headers: Record<string, string> = { 'User-Agent': APP_USER_AGENT, ...options.headers };
     if (options.range) headers['Range'] = options.range;
@@ -293,7 +309,7 @@ export function createHttp(fetchImpl: FetchLike = defaultFetch, observe?: Reques
         signal,
         redirect: 'manual',
         ...(options.method === 'POST' && hop === 0 ? { method: 'POST', body: options.body } : {}),
-        ...(options.publicOnly ? { dispatcher: publicAgent() } : {}),
+        ...(publicOnly ? { dispatcher: publicAgent() } : {}),
       });
     } catch (error) {
       // The pinned lookup refuses non-public addresses; undici wraps that, the caller must see `blocked`.
@@ -316,7 +332,8 @@ export function createHttp(fetchImpl: FetchLike = defaultFetch, observe?: Reques
         status: response.status,
       });
     }
-    if (response.status >= 300 && response.status < 400 && response.headers.get('location')) {
+    const isRedirect = response.status >= 300 && response.status < 400 && response.headers.get('location');
+    if (isRedirect && options.redirects !== false) {
       await response.body?.cancel().catch(() => {});
       return { redirect: new URL(response.headers.get('location')!, url).href };
     }

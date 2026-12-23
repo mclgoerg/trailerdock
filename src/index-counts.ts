@@ -35,6 +35,17 @@ export function answerCounts(db: Db, profileId: string): Record<string, AnswerCo
   );
 }
 
+/** Published answers of a profile by title type and result, from the same covering index (the type is part of its key). */
+export function typeCounts(db: Db, profileId: string): { type: string; result: string; n: number }[] {
+  return (
+    db
+      .prepare(
+        'SELECT type, result, COUNT(*) AS n FROM idx_answers INDEXED BY idx_answers_counts WHERE profile_id = ? GROUP BY type, result',
+      )
+      .all(profileId) as { type: string; result: string; n: number }[]
+  ).map((r) => ({ type: r.type, result: r.result, n: Number(r.n) }));
+}
+
 /** `answerCounts` per profile, kept for `ttlMs` (the scans grow with the index; the pages polling them are opened far less often than it changes). */
 export function createAnswerCountsCache(db: Db, ttlMs = 60_000) {
   const perProfile = new Map<string, ReturnType<typeof createSlicedCache<Record<string, AnswerCounts>>>>();
