@@ -125,7 +125,7 @@ export function registerNotifyRoutes(app: FastifyInstance, services: Services): 
      ORDER BY ts DESC, id DESC LIMIT 200`,
   );
   const events = readDb.prepare(
-    'SELECT ts, imdb_id AS imdbId, type, title, kind, provider, detail FROM trailer_events WHERE ts >= ? ORDER BY ts DESC LIMIT 200',
+    'SELECT ts, imdb_id AS imdbId, type, title, kind, provider, source, detail FROM trailer_events WHERE ts >= ? ORDER BY ts DESC LIMIT 200',
   );
   const titleOf = readDb.prepare('SELECT title, year, poster FROM idx_titles WHERE imdb_id = ? AND type = ?');
 
@@ -145,6 +145,7 @@ export function registerNotifyRoutes(app: FastifyInstance, services: Services): 
         title: string | null;
         kind: string;
         provider: string | null;
+        source: string | null;
         detail: string;
       }[]
     ).filter((e) => !seen.has(`${e.type}/${e.imdbId}`) && seen.add(`${e.type}/${e.imdbId}`));

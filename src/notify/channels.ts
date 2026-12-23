@@ -218,7 +218,12 @@ export function createNotifications({ db, http, env, now = () => Date.now() }: N
       });
     },
     /** Everything the UI may know: never a token, a chat id, a topic or a path. */
-    view(): { channels: ChannelView[]; events: EventPrefs; envAlsoPauses: boolean } {
+    view(): {
+      channels: ChannelView[];
+      events: EventPrefs;
+      envAlsoPauses: boolean;
+      envWithoutFirst: boolean;
+    } {
       const configured = stored();
       const prefs = events();
       const channels = CHANNEL_IDS.map((id): ChannelView => {
@@ -238,6 +243,8 @@ export function createNotifications({ db, http, env, now = () => Date.now() }: N
         events: { ...(onlyEnv ? ENV_DEFAULTS : UI_DEFAULTS), ...prefs },
         // The switch shows off for the UI channels while the environment bot still gets the pauses it always got.
         envAlsoPauses: fromEnv && !onlyEnv && prefs.pauses === undefined,
+        // And on for them while it gets no first trailers.
+        envWithoutFirst: fromEnv && !onlyEnv && prefs.first === undefined,
       };
     },
     privateHosts,

@@ -107,15 +107,16 @@ export function createAlerts(
       open.map(async (t): Promise<DeliveryResult> => {
         try {
           await t.send({ title: row.title, body: row.body, kind: row.kind, key: row.key, ts: row.ts });
-          return { channel: t.name, ok: true };
         } catch (error) {
           return { channel: t.name, ok: false, error: redactText((error as Error).message) };
         }
+        // Written at once: a restart while another channel is still slow must not send through this one again.
+        state.done.push(t.name);
+        // The serving thread delivers test alerts: its writes give up fast on a lock and are tried again.
+        await retryBusy(() => progress.run(JSON.stringify(state), row.id));
+        return { channel: t.name, ok: true };
       }),
     );
-    state.done.push(...results.filter((r) => r.ok).map((r) => r.channel));
-    // The serving thread delivers test alerts: its writes give up fast on a lock and are tried again.
-    await retryBusy(() => progress.run(JSON.stringify(state), row.id));
     const failed = results.filter((r) => !r.ok);
     const attempts = row.attempts + 1;
     if (!failed.length) {

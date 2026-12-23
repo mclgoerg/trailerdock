@@ -72,12 +72,12 @@ export function TypeCoverage({
 
 export function MostAsked({ range, onAllGaps }: { range: '24h' | '7d' | '30d'; onAllGaps: () => void }) {
   const toast = useToast();
-  const [data, setData] = useState<GapsReport>();
+  const [data, setData] = useState<Pick<GapsReport, 'items' | 'lastResort'>>();
   const [busy, setBusy] = useState<string>();
 
   const load = useCallback(() => {
     // The Gaps worklist has the same titles with what can be done about each; a failure only hides this block.
-    api.gaps(range).then(setData, () => setData(undefined));
+    api.mostAsked(range, SHOWN).then(setData, () => setData(undefined));
   }, [range]);
   useEffect(load, [load]);
 
@@ -110,7 +110,7 @@ export function MostAsked({ range, onAllGaps }: { range: '24h' | '7d' | '30d'; o
     <>
       <h3>Most asked without a trailer</h3>
       <ul className="most" aria-label="Top titles without a trailer">
-        {data.items.slice(0, SHOWN).map((g) => {
+        {data.items.map((g) => {
           const action = mostAskedAction(g, data.lastResort);
           const name = g.title ?? g.imdbId;
           return (

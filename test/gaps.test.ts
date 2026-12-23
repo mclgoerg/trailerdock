@@ -182,6 +182,20 @@ describe('gaps API', () => {
   const t = createApiHarness();
   afterEach(t.close);
 
+  it('with a limit answers those titles only, without the muted list and the index counts', async () => {
+    const world = await t.open();
+    const insert = world.services.db.prepare(
+      "INSERT INTO none_titles (profile_id, imdb_id, type, language, reason, n, first_ts, last_ts) VALUES (?, ?, 'movie', 'de-DE', 'no_source', ?, 0, ?)",
+    );
+    for (let i = 1; i <= 3; i += 1) insert.run(world.profileId, `tt000000${i}`, i, Date.now());
+    const { body } = await t.api('GET', '/api/gaps?range=7d&limit=2');
+    expect(body.items.map((i: { imdbId: string }) => i.imdbId)).toEqual(['tt0000003', 'tt0000002']);
+    expect(body.lastResort).toBe(false);
+    expect(body.muted).toBeUndefined();
+    expect(body.index).toBeUndefined();
+    expect((await t.api('GET', '/api/gaps?limit=0')).res.statusCode).toBe(400);
+  });
+
   it('mutes and unmutes a title, validates ids and profiles, and lists the muted ones', async () => {
     const world = await t.open();
     const p = world.profileId;

@@ -9,6 +9,7 @@ import { addonStats, computeStats } from '../history/stats.js';
 import { createSlicedCache, sliceScheduler } from '../sliced.js';
 import { createAnswerCountsCache, typeCounts } from '../index-counts.js';
 import { registerNotifyRoutes } from './notify-routes.js';
+import { createWatchedTitles } from '../notify/watched.js';
 import { createGaps } from '../gaps.js';
 import type { ProviderRunSummary } from '../history/types.js';
 import type { Candidate } from '../providers/types.js';
@@ -605,6 +606,7 @@ export function registerApi(
     await retryBusy(() => {
       profiles.delete(id);
       titleOverridesWrite.dropProfile(id);
+      createWatchedTitles(services.db).dropProfile(id);
     });
     services.syncAddonSecrets();
     return reply.code(204).send();
@@ -700,27 +702,44 @@ export function registerApi(
     })
     .strict();
 
-  app.get<{ Querystring: { range?: string; profile?: string } }>('/api/gaps', async (req, reply) => {
-    const range = z.enum(['24h', '7d', '30d']).safeParse(req.query.range ?? '7d');
-    if (!range.success)
-      return reply
-        .code(400)
-        .send({ error: 'validation', issues: [{ path: 'range', message: 'must be 24h, 7d or 30d' }] });
-    const profileId = req.query.profile ?? profiles.list()[0]!.id;
-    if (!PROFILE_ID.test(profileId) || !profiles.get(profileId))
-      return reply.code(404).send({ error: 'not found' });
-    const days = range.data === '24h' ? 1 : range.data === '7d' ? 7 : 30;
-    return redactDeep({
-      range: range.data,
-      profileName: profiles.get(profileId)!.name,
-      ...(await gapsRead.report(
-        profileId,
-        days,
-        profiles.get(profileId)!.settings.unknownLanguageLastResort,
-        sliceScheduler(),
-      )),
-    });
-  });
+  app.get<{ Querystring: { range?: string; profile?: string; limit?: string } }>(
+    '/api/gaps',
+    async (req, reply) => {
+      const range = z.enum(['24h', '7d', '30d']).safeParse(req.query.range ?? '7d');
+      if (!range.success)
+        return reply
+          .code(400)
+          .send({ error: 'validation', issues: [{ path: 'range', message: 'must be 24h, 7d or 30d' }] });
+      const profileId = req.query.profile ?? profiles.list()[0]!.id;
+      if (!PROFILE_ID.test(profileId) || !profiles.get(profileId))
+        return reply.code(404).send({ error: 'not found' });
+      const days = range.data === '24h' ? 1 : range.data === '7d' ? 7 : 30;
+      const limit = z.coerce.number().int().min(1).max(50).optional().safeParse(req.query.limit);
+      if (!limit.success)
+        return reply
+          .code(400)
+          .send({ error: 'validation', issues: [{ path: 'limit', message: 'must be 1 to 50' }] });
+      // With a limit (the Overview's few rows): those titles only, without the muted list and the index counts.
+      if (limit.data)
+        return redactDeep({
+          range: range.data,
+          profileName: profiles.get(profileId)!.name,
+          profileId,
+          lastResort: profiles.get(profileId)!.settings.unknownLanguageLastResort,
+          items: await gapsRead.mostAsked(profileId, days, limit.data, sliceScheduler()),
+        });
+      return redactDeep({
+        range: range.data,
+        profileName: profiles.get(profileId)!.name,
+        ...(await gapsRead.report(
+          profileId,
+          days,
+          profiles.get(profileId)!.settings.unknownLanguageLastResort,
+          sliceScheduler(),
+        )),
+      });
+    },
+  );
 
   for (const method of ['PUT', 'DELETE'] as const) {
     app.route<{ Params: Record<string, string> }>({

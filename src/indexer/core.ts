@@ -15,8 +15,8 @@ import { stageOf } from '../ttl.js';
 import { createTitleOverrides, overridesHash } from '../title-overrides.js';
 import { PRIORITY, isRequested } from './scheduler.js';
 import { runsFor } from './runs.js';
-import { createIndexReader, createIndexWriter } from './store.js';
-import { createTrailerNotices } from '../notify/trailers.js';
+import { createIndexReader, createIndexWriter, languageKey } from './store.js';
+import { answeredSources, createTrailerNotices } from '../notify/trailers.js';
 import { createWatchedTitles } from '../notify/watched.js';
 
 /**
@@ -76,7 +76,9 @@ export function createIndexer(
   const reader = createIndexReader(db);
   const writer = createIndexWriter(db);
   const titleOverrides = createTitleOverrides(db);
-  const notices = createTrailerNotices(db, services.alerts, publicUrl, now);
+  const notices = createTrailerNotices(db, services.alerts, publicUrl, now, (id) =>
+    profiles.list().length > 1 ? profiles.get(id)?.name : undefined,
+  );
   const watched = createWatchedTitles(db, now);
   /** When the request path last reported lookups of a warm run (catalogue traffic), for the demotion below. */
   let lastWarmNote = 0;
@@ -126,8 +128,11 @@ export function createIndexer(
       record?: 'regular' | 'none';
       idsError?: string;
       optionalSkipped?: string[];
-      /** This publish follows a fetch: trailers that are new may be told (see `notify/trailers.ts`). */
-      announce?: boolean;
+      /**
+       * This publish follows a fetch: the sources that had answered before it (`answeredSources`). Only their trailers
+       * may be told as new.
+       */
+      answered?: ReadonlySet<string>;
     } = {},
   ): 'published' | 'needs-fetch' | 'gone' {
     const profile = profiles.get(profileId);
@@ -192,11 +197,16 @@ export function createIndexer(
         before,
         fingerprint: print,
         overrides: overridden,
-        keys: built.keys,
+        keys: built.served.map((s) => s.key),
         names: built.items.map((i) => i.title),
+        known: built.served.map((s) => {
+          const languages = runs.find((r) => r.provider.id === s.providerId)?.languages;
+          if (!languages || !opts.answered) return false;
+          const row = `${s.providerId}|${languageKey(languages)}`;
+          return opts.answered.has(row) || opts.answered.has(`${row}|${s.sourceLabel}`);
+        }),
         title: info?.title,
         year: info?.year,
-        announce: !!opts.announce,
       });
     } catch (error) {
       log(`trailer notice failed: ${(error as Error).message}`);
@@ -226,6 +236,7 @@ export function createIndexer(
     });
     if (outcome === 'gone') return outcome;
     const ran = found as WarmFound | undefined;
+    const answered = answeredSources(reader.candidates(item.imdbId, item.type));
     if (ran) store(item.imdbId, item.type, ran);
     try {
       publish(item.profileId, item.imdbId, item.type, {
@@ -243,12 +254,12 @@ export function createIndexer(
               )
             : undefined,
         record: requested ? 'regular' : 'none',
-        announce: true,
+        answered,
       });
       // Other profiles with the same candidates (their languages and providers permitting) get their answer too.
       for (const other of profiles.list()) {
         if (other.id !== item.profileId)
-          publish(other.id, item.imdbId, item.type, { prewarm: false, record: 'none', announce: true });
+          publish(other.id, item.imdbId, item.type, { prewarm: false, record: 'none', answered });
       }
     } catch (error) {
       log(`publish ${item.imdbId} failed: ${(error as Error).message}`);

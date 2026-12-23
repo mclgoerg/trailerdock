@@ -200,8 +200,11 @@ is sent. Tokens and addresses are stored in the database (and therefore in its b
 never logged. Addresses must be public https unless the host is in `OUTBOUND_ALLOWED_PRIVATE_HOSTS`; the check covers
 DNS answers, and redirects are not followed.
 
-Trailer messages are decided when the indexer republishes an answer after a fetch, against an answer built with the same
-settings, format and title overrides, so a settings change stays silent. At most ten go out per hour.
+Trailer messages are decided when the indexer republishes an answer after a fetch. A trailer counts only when its source
+had already answered before that fetch (generic addons: per host) and the previous answer had the same settings, format
+and title overrides. So a settings change, a source asked for the first time and a source recovering from an outage stay
+silent, and a watched title takes its first answer as the baseline. Messages are per profile; at most ten go out per
+hour.
 `GET`, `PUT` and `DELETE /api/watch/:type/:imdbId?profile=` switch a title's watch.
 
 ## How a title is resolved

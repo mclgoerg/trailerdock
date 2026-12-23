@@ -453,11 +453,14 @@ const MIGRATIONS: string[] = [
   CREATE INDEX watched_titles_next ON watched_titles (next_refresh);
   -- "first trailer" is told once per title
   CREATE TABLE notified_titles (
+    profile_id TEXT NOT NULL,
     imdb_id TEXT NOT NULL,
     type TEXT NOT NULL,
     at INTEGER NOT NULL,
-    PRIMARY KEY (imdb_id, type)
+    PRIMARY KEY (profile_id, imdb_id, type)
   ) WITHOUT ROWID;
+  -- the generic addon (host) a new trailer came from; null for other sources and older events
+  ALTER TABLE trailer_events ADD COLUMN source TEXT;
   `,
 ];
 

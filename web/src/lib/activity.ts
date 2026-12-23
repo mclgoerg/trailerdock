@@ -22,6 +22,7 @@ export interface ActivityTrailer {
   poster: string | null;
   kind: string;
   provider: string | null;
+  source: string | null;
   detail: string;
 }
 
@@ -43,6 +44,7 @@ export interface NotifyView {
   }[];
   events: { sources: boolean; first: boolean; pauses: boolean };
   envAlsoPauses: boolean;
+  envWithoutFirst: boolean;
 }
 
 export interface AttentionItem {
@@ -68,7 +70,9 @@ function describe(alerts: ActivityAlert[], core: string[], now: number): Attenti
   const base = { key: latest.key, count, details: alerts };
   const target = latest.key.slice(latest.key.indexOf(':') + 1);
   if (latest.kind === 'cloudflare') {
-    const name = upstreamName(target);
+    // The title names the addon when only one was configured.
+    const addon = /^addon \(([^)]+)\):/.exec(latest.title)?.[1];
+    const name = addon ?? upstreamName(target);
     const minutes = /\((\d+) min left\)/.exec(latest.body)?.[1];
     const paused = minutes && minutes !== '0' ? `Paused for ${plural(Number(minutes), 'minute')}` : 'Paused';
     return {
@@ -85,7 +89,7 @@ function describe(alerts: ActivityAlert[], core: string[], now: number): Attenti
       ...base,
       icon: 'alert',
       tone: 'red',
-      title: `${providerName(target)} failed${minutes ? ` for ${plural(Number(minutes), 'minute')}` : ''}`,
+      title: `${/^Provider stremio-addon \(([^)]+)\)/.exec(latest.title)?.[1] ?? providerName(target)} failed${minutes ? ` for ${plural(Number(minutes), 'minute')}` : ''}`,
       text: `${times(count, latest.ts)} ${
         core.includes(target)
           ? 'Core source: answers stay provisional until it is back.'
@@ -138,9 +142,12 @@ export function attentionItems(
 }
 
 /** Events are recorded per source, so "first" means the first one this source found. */
-export function changeLabel(e: Pick<ActivityTrailer, 'kind' | 'detail' | 'provider'>): string {
+export function changeLabel(
+  e: Pick<ActivityTrailer, 'kind' | 'detail' | 'provider'> & { source?: string | null },
+): string {
   // One provider id stands for every addon URL a person added: its name alone says nothing.
-  const source = e.provider === 'stremio-addon' ? 'a generic addon' : e.provider && providerName(e.provider);
+  const source =
+    e.provider === 'stremio-addon' ? (e.source ?? 'a generic addon') : e.provider && providerName(e.provider);
   const from = source ? ` from ${source}` : '';
   if (e.kind === 'better_language') return `Better language${from}`;
   if (e.kind === 'better_evidence') return `Surer language${from}`;

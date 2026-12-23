@@ -8,7 +8,12 @@ type TrailerChangeKind = 'new_candidate' | 'better_language' | 'better_evidence'
 export interface TrailerChange {
   kind: TrailerChangeKind;
   detail: string;
+  /** The generic addon (host) it came from: the provider id alone does not say which. */
+  source?: string;
 }
+
+const addonOf = (c: Candidate): { source?: string } =>
+  c.providerId === 'stremio-addon' && c.sourceLabel ? { source: c.sourceLabel } : {};
 
 export interface TrailerEvent {
   id: number;
@@ -19,6 +24,7 @@ export interface TrailerEvent {
   title?: string;
   kind: TrailerChangeKind;
   provider?: string;
+  source?: string;
   detail: string;
 }
 
@@ -66,6 +72,7 @@ export function compareCandidates(
   if (!before) {
     changes.push({
       kind: 'new_candidate',
+      ...addonOf(after.c),
       detail: `${fresh.length || 1} trailer(s) in a wanted language: ${after.c.title ?? after.c.providerId}`,
     });
     return changes;
@@ -73,21 +80,25 @@ export function compareCandidates(
   if (after.lang < before.lang)
     changes.push({
       kind: 'better_language',
+      ...addonOf(after.c),
       detail: `${after.c.title ?? after.c.providerId} (wanted language #${after.lang + 1} instead of #${before.lang + 1})`,
     });
   else if (after.lang === before.lang && after.evidence < before.evidence)
     changes.push({
       kind: 'better_evidence',
+      ...addonOf(after.c),
       detail: `${after.c.title ?? after.c.providerId}: stronger language evidence`,
     });
   else if (after.lang === before.lang && after.evidence === before.evidence && after.height > before.height)
     changes.push({
       kind: 'higher_quality',
+      ...addonOf(after.c),
       detail: `${after.c.title ?? after.c.providerId}: ${after.height}p instead of ${before.height}p`,
     });
   if (!changes.length && fresh.length)
     changes.push({
       kind: 'new_candidate',
+      ...addonOf(fresh[0]!),
       detail: `${fresh.length} more trailer(s): ${fresh[0]!.title ?? fresh[0]!.providerId}`,
     });
   return changes;
@@ -95,7 +106,7 @@ export function compareCandidates(
 
 export function createTrailerEvents(db: Db, now: () => number = () => Date.now()) {
   const insert = db.prepare(
-    'INSERT INTO trailer_events (ts, profile_id, imdb_id, type, title, kind, provider, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO trailer_events (ts, profile_id, imdb_id, type, title, kind, provider, detail, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const lastForTitle = db.prepare(
     'SELECT ts FROM trailer_events WHERE imdb_id = ? AND type = ? AND kind = ? AND provider IS ? ORDER BY ts DESC LIMIT 1',
@@ -109,6 +120,7 @@ export function createTrailerEvents(db: Db, now: () => number = () => Date.now()
     ...(r['title'] ? { title: String(r['title']) } : {}),
     kind: r['kind'] as TrailerChangeKind,
     ...(r['provider'] ? { provider: String(r['provider']) } : {}),
+    ...(r['source'] ? { source: String(r['source']) } : {}),
     detail: String(r['detail']),
   });
   return {
@@ -126,6 +138,7 @@ export function createTrailerEvents(db: Db, now: () => number = () => Date.now()
         e.kind,
         e.provider ?? null,
         e.detail,
+        e.source ?? null,
       );
       return true;
     },

@@ -127,6 +127,9 @@ export const api = {
     call<Override>('PUT', `/api/overrides/${o.imdbId}`, { appleId: o.appleId, kind: o.kind }),
   deleteOverride: (imdbId: string) => call<void>('DELETE', `/api/overrides/${imdbId}`),
   gaps: (range: string) => call<GapsReport>('GET', `/api/gaps?range=${range}`),
+  /** The first few titles of the Gaps list, without its muted list and counts. */
+  mostAsked: (range: string, limit: number) =>
+    call<Pick<GapsReport, 'items' | 'lastResort'>>('GET', `/api/gaps?range=${range}&limit=${limit}`),
   muteTitle: (g: { profileId: string; type: string; imdbId: string }) =>
     call<void>('PUT', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
   unmuteTitle: (g: { profileId: string; type: string; imdbId: string }) =>

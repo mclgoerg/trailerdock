@@ -103,8 +103,8 @@ export interface BuiltAnswer {
   /** Absent for a `lean` build. */
   record?: RequestRecord;
   items: OutputItem[];
-  /** Identity of each served trailer, in the order of `items`. */
-  keys: string[];
+  /** Identity and source of each served trailer, in the order of `items`. */
+  served: { key: string; providerId: string; sourceLabel?: string }[];
   result: ResultClass;
   reason: NoneReason | '';
   /** A core provider failed or answered incompletely: the URLs expire after 15 minutes so AIOMetadata asks again soon. */
@@ -301,7 +301,11 @@ export function buildAnswer(input: AnswerInput): BuiltAnswer {
   return {
     record,
     items,
-    keys: selection.selected.map((s) => candidateKey(s.candidate)),
+    served: selection.selected.map(({ candidate }) => ({
+      key: candidateKey(candidate),
+      providerId: candidate.providerId,
+      sourceLabel: candidate.sourceLabel,
+    })),
     result,
     reason: unknownOnly
       ? 'language_unknown'

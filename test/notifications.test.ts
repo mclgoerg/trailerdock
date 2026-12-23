@@ -14,9 +14,18 @@ import { openDb, type Db } from '../src/db/index.js';
 import { clearSecrets } from '../src/log/redact.js';
 import { createHttp, publicLookup } from '../src/net/http.js';
 import { addressProblem, createNotifications, headerText, wants } from '../src/notify/channels.js';
-import { createTrailerNotices, MAX_PER_HOUR, type Published } from '../src/notify/trailers.js';
+import {
+  answeredSources,
+  createTrailerNotices,
+  MAX_PER_HOUR,
+  type Published,
+} from '../src/notify/trailers.js';
 import { createWatchedTitles } from '../src/notify/watched.js';
-import type { Candidate } from '../src/providers/types.js';
+import type { Candidate, TrailerProvider } from '../src/providers/types.js';
+import { compareCandidates } from '../src/trailer-events.js';
+import { createWatcher } from '../src/watch.js';
+import { changeLabel } from '../web/src/lib/activity.js';
+import { buildWorld, type World, worldRoutes } from './helpers/world.js';
 import { createApiHarness } from './helpers/config-api.js';
 import { fakeFetch, type Route } from './helpers/fake-fetch.js';
 
@@ -111,6 +120,34 @@ describe('channels: what is sent where', () => {
     expect(alerts.last()[0]!.state).toBe('sent');
     expect(fake.calls.filter((u) => u === HOOK)).toHaveLength(1);
     expect(fake.calls.filter((u) => u === NTFY)).toHaveLength(2);
+  });
+
+  it('records a channel that worked before a slower one is done', async () => {
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    const { notifications, alerts, db } = setup([
+      [/ntfy\.example/, ok],
+      [/hooks\.example/, async () => (await slow, ok())],
+    ]);
+    notifications.save('ntfy', { url: NTFY });
+    notifications.save('webhook', { url: HOOK });
+    alerts.raise({ kind: 'provider_down', key: 'a', title: 't', body: 'b' });
+    const flushing = alerts.flush();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const row = db.prepare('SELECT delivery FROM alerts').get() as { delivery: string };
+    expect(JSON.parse(row.delivery).done).toEqual(['ntfy']);
+    release();
+    await flushing;
+    expect(alerts.last()[0]!.state).toBe('sent');
+  });
+
+  it('says that the environment bot gets no first trailers while the switch shows on', () => {
+    const { notifications } = setup([], { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '42' });
+    expect(notifications.view().envWithoutFirst).toBe(false);
+    notifications.save('ntfy', { url: NTFY });
+    expect(notifications.view().envWithoutFirst).toBe(true);
+    notifications.setEvents({ first: true });
+    expect(notifications.view().envWithoutFirst).toBe(false);
   });
 
   it('no secret reaches the view, the alert row, the log or an error text', async () => {
@@ -218,7 +255,7 @@ describe('trailer notices', () => {
     names: ['Trailer · DE · Apple TV'],
     title: 'A title',
     year: '2026',
-    announce: true,
+    known: [true, true, true],
     ...over,
   });
 
@@ -248,7 +285,7 @@ describe('trailer notices', () => {
     n.published(published({ before: { fingerprint: 'old', trailers: 0, overrides: '' } }));
     n.published(published({ overrides: 'o1' }));
     n.published(published({ before: { fingerprint: 'f', trailers: 0, overrides: 'o1' } }));
-    n.published(published({ announce: false }));
+    n.published(published({ known: [false] }));
     n.published(published({ before: undefined }));
     n.published(published({ before: { fingerprint: 'f', trailers: 1, overrides: '' } }));
     n.published(published({ keys: [], names: [] }));
@@ -358,49 +395,6 @@ describe('notification, watch and activity API', () => {
     expect((await t.api('GET', '/api/watch/film/tt15398776')).res.statusCode).toBe(400);
   });
 
-  it('the indexer tells a first trailer after a fetch, and nothing when settings republish', async () => {
-    const world = await t.open();
-    const { services, profileId } = world;
-    const indexer = services.index!.indexer!;
-    const trailer: Candidate = {
-      id: 'c1',
-      providerId: 'webedia',
-      sourceLabel: 'Filmstarts',
-      kind: 'trailer',
-      url: 'https://cdn.example/1.mp4',
-      container: 'mp4',
-      audio: [{ lang: 'de', evidence: 'label' }],
-    };
-    const save = (id: string, candidates: Candidate[]) =>
-      indexer.writer.saveCandidate(id, 'movie', 'webedia', ['de-DE'], {
-        status: candidates.length ? 'ok' : 'empty',
-        candidates,
-        durationMs: 1,
-        at: Date.now(),
-        notes: [],
-      });
-    const publish = (id: string, announce: boolean) =>
-      indexer.publish(profileId, id, 'movie', { fetched: true, announce });
-    for (const id of ['tt0000001', 'tt0000002']) {
-      indexer.writer.touchTitle(id, 'movie', Date.now(), 1);
-      save(id, []);
-      publish(id, true);
-    }
-    const told = () => services.alerts.last(50).filter((a) => a.kind === 'first_trailer');
-
-    save('tt0000001', [trailer]);
-    publish('tt0000001', true);
-    expect(told()).toHaveLength(1);
-
-    // The second title gets its trailer together with a settings change: the whole index is republished, silently.
-    save('tt0000002', [{ ...trailer, url: 'https://cdn.example/2.mp4' }]);
-    const profile = services.profiles.get(profileId)!;
-    services.profiles.update(profileId, { ...profile.settings, maxTrailers: 2 });
-    await indexer.republishProfile(profileId);
-    publish('tt0000002', true);
-    expect(told()).toHaveLength(1);
-  });
-
   it('lists alerts and new trailers for Activity', async () => {
     const world = await t.open();
     const { services } = world;
@@ -419,6 +413,211 @@ describe('notification, watch and activity API', () => {
     expect(body.trailers).toMatchObject([{ imdbId: 'tt1', title: 'A', provider: 'mubi' }]);
     expect(body.trailerTotal).toBe(1);
     expect(body.core.length).toBeGreaterThan(0);
+  });
+});
+
+describe('trailer notices through index()', () => {
+  let world: World | undefined;
+  afterEach(async () => {
+    await world?.app.close();
+    world = undefined;
+  });
+
+  const ID = 'tt15398776';
+  const trailer = (provider: string, n: number): Candidate => ({
+    id: `${provider}-${n}`,
+    providerId: provider,
+    sourceLabel: provider,
+    kind: 'trailer',
+    url: `https://cdn.example/${provider}-${n}.mp4`,
+    container: 'mp4',
+    audio: [{ lang: 'de', evidence: 'label' }],
+  });
+
+  /** What each stub source has right now; `down`: it fails. */
+  async function open(sources: { id: string; fragile?: boolean }[]) {
+    const has: Record<string, Candidate[] | 'down'> = {};
+    const providers: TrailerProvider[] = sources.map(({ id, fragile }) => ({
+      id,
+      label: id,
+      kind: 'direct',
+      fragile,
+      standalone: true,
+      supports: () => true,
+      async fetch() {
+        const answer = has[id] ?? [];
+        if (answer === 'down') throw new Error('down');
+        return answer;
+      },
+    }));
+    world = await buildWorld(
+      worldRoutes(),
+      { AUTH_DISABLED: 'true' },
+      { registry: { providers, info: [] } },
+      { settle: false },
+    );
+    const { services, profileId } = world;
+    const enable = (ids: string[]) => {
+      const profile = services.profiles.get(profileId)!;
+      services.profiles.update(profileId, { ...profile.settings, enabledProviders: ids });
+    };
+    enable(sources.map((s) => s.id));
+    const indexer = services.index!.indexer!;
+    /** A fetch as the scheduler runs it: 0 is a person's click, 2 catalogue traffic. */
+    const index = async (priority: number) => {
+      services.db.exec("DELETE FROM kv WHERE key LIKE 'prov:%'");
+      await indexer.index({ profileId, imdbId: ID, type: 'movie', priority });
+      indexer.writer.touchTitle(ID, 'movie', Date.now(), 1);
+    };
+    const told = () => services.alerts.last(50).filter((a) => a.kind.endsWith('_trailer'));
+    const watch = () => createWatchedTitles(services.db).watch(profileId, ID, 'movie', []);
+    return { has, index, told, watch, enable, indexer, services, profileId };
+  }
+
+  for (const watched of [false, true]) {
+    const who = watched ? 'a watched title' : 'an asked title';
+
+    it(`${who}: a source that had answered and now has a trailer is news`, async () => {
+      const w = await open([{ id: 'mubi' }]);
+      await w.index(0);
+      if (watched) w.watch();
+      w.has['mubi'] = [trailer('mubi', 1)];
+      await w.index(0);
+      expect(w.told().map((a) => a.kind)).toEqual([watched ? 'watched_trailer' : 'first_trailer']);
+    });
+
+    it(`${who}: a source the catalogue fetch skipped tells nothing on its first run`, async () => {
+      const w = await open([{ id: 'webedia', fragile: true }, { id: 'mubi' }]);
+      await w.index(2);
+      if (watched) w.watch();
+      w.has['webedia'] = [trailer('webedia', 1)];
+      await w.index(0);
+      expect(w.told()).toEqual([]);
+    });
+
+    it(`${who}: a newly enabled source tells nothing on its first run`, async () => {
+      const w = await open([{ id: 'webedia', fragile: true }, { id: 'mubi' }]);
+      w.enable(['mubi']);
+      await w.index(0);
+      if (watched) w.watch();
+      w.enable(['mubi', 'webedia']);
+      await w.indexer.republishProfile(w.profileId);
+      w.has['webedia'] = [trailer('webedia', 1)];
+      await w.index(0);
+      expect(w.told()).toEqual([]);
+    });
+
+    it(`${who}: a source that recovers from an outage tells nothing`, async () => {
+      const w = await open([{ id: 'mubi' }]);
+      w.has['mubi'] = 'down';
+      await w.index(0);
+      if (watched) w.watch();
+      w.has['mubi'] = [trailer('mubi', 1)];
+      await w.index(0);
+      expect(w.told()).toEqual([]);
+    });
+  }
+
+  it('a watched title without an answer takes the first one as its baseline', async () => {
+    const w = await open([{ id: 'mubi' }]);
+    w.watch();
+    w.has['mubi'] = [trailer('mubi', 1)];
+    await w.index(0);
+    expect(w.told()).toEqual([]);
+    w.has['mubi'] = [trailer('mubi', 1), trailer('mubi', 2)];
+    await w.index(0);
+    expect(w.told()).toHaveLength(1);
+  });
+
+  it('a settings change that republishes stays silent', async () => {
+    const w = await open([{ id: 'mubi' }]);
+    await w.index(0);
+    w.has['mubi'] = [trailer('mubi', 1)];
+    const profile = w.services.profiles.get(w.profileId)!;
+    w.services.profiles.update(w.profileId, { ...profile.settings, maxTrailers: 2 });
+    await w.index(0);
+    expect(w.told()).toEqual([]);
+  });
+
+  it('tells each profile for itself, names it, keeps its id out of the key and forgets it when deleted', async () => {
+    const w = await open([{ id: 'mubi' }]);
+    const other = w.services.profiles.create('kids', w.services.profiles.get(w.profileId)!.settings);
+    await w.index(0);
+    w.has['mubi'] = [trailer('mubi', 1)];
+    await w.index(0);
+    expect(w.told()).toHaveLength(2);
+    expect(w.told().some((a) => a.body.startsWith('Profile: kids\n'))).toBe(true);
+    expect(w.told().every((a) => !a.key.includes(other.id) && !a.key.includes(w.profileId))).toBe(true);
+
+    createWatchedTitles(w.services.db).watch(other.id, ID, 'movie', []);
+    const res = await world!.app.inject({
+      method: 'DELETE',
+      url: `/api/profiles/${other.id}`,
+      headers: { 'x-trailerdock': '1' },
+    });
+    expect(res.statusCode).toBe(204);
+    for (const table of ['watched_titles', 'notified_titles'])
+      expect(
+        w.services.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE profile_id = ?`).get(other.id),
+      ).toEqual({ n: 0 });
+  });
+});
+
+describe('generic addons', () => {
+  it('count as answered per host, so an added addon is not old news', () => {
+    const run = (host: string, status: 'ok' | 'failed') => ({
+      host,
+      status,
+      durationMs: 1,
+      direct: 0,
+      youtube: 0,
+    });
+    const answered = answeredSources([
+      {
+        providerId: 'stremio-addon',
+        languages: 'de-DE',
+        at: 0,
+        outcome: {
+          status: 'ok',
+          partial: true,
+          candidates: [],
+          durationMs: 1,
+          notes: [],
+          at: 0,
+          addons: [run('a.example', 'ok'), run('b.example', 'failed')],
+        },
+      },
+    ]);
+    expect([...answered]).toEqual(['stremio-addon|de-DE|a.example']);
+  });
+
+  it('are named in alerts when only one is configured, and in trailer changes', () => {
+    const db = openDb(':memory:');
+    const alerts = createAlerts(db, []);
+    createWatcher({
+      alerts,
+      insights: { failingFor: () => [{ id: 'stremio-addon', since: 0 }] } as never,
+      upstreams: {} as never,
+      providerMinutes: 15,
+      addonHost: () => 'trailers.example',
+    }).tick();
+    expect(alerts.last()[0]!.title).toMatch(/^Provider stremio-addon \(trailers\.example\) has been failing/);
+    const [change] = compareCandidates(
+      [],
+      [
+        {
+          id: '1',
+          providerId: 'stremio-addon',
+          sourceLabel: 'trailers.example',
+          kind: 'trailer',
+          url: 'https://cdn.example/1.mp4',
+          audio: [{ lang: 'de', evidence: 'label' }],
+        },
+      ],
+      ['de'],
+    );
+    expect(change).toMatchObject({ source: 'trailers.example' });
+    expect(changeLabel({ ...change!, provider: 'stremio-addon' })).toBe('First one from trailers.example');
   });
 });
 

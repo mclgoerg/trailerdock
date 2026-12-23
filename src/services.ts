@@ -293,6 +293,11 @@ export function createServices(env: Env, options: ServiceOptions = {}): Services
     insights,
     upstreams,
     providerMinutes: env.ALERT_PROVIDER_MINUTES,
+    addonHost: () => {
+      const urls = profiles.list().flatMap((p) => p.settings.addonUrls);
+      const hosts = new Set(urls.map((url) => new URL(url).hostname));
+      return hosts.size === 1 ? [...hosts][0] : undefined;
+    },
     justwatchOpen: () => !!justwatchClient?.disabled(),
     idMapStale: () => idMap.size() > 0 && idMap.needsRefreshOverdue(),
     // A run that ended within the last three hours; older ones are not news.

@@ -31,7 +31,7 @@ const CHANNELS: Record<
 
 const SWITCHES: { name: keyof NotifyView['events']; label: string }[] = [
   { name: 'sources', label: 'A source stops working' },
-  { name: 'first', label: 'First trailer for a title I asked for' },
+  { name: 'first', label: 'First trailer for a title without one' },
   { name: 'pauses', label: 'Short pauses and catalog runs' },
 ];
 
@@ -203,6 +203,9 @@ export function NotifyPanel() {
             <label className="row">
               <span>
                 {s.label}
+                {s.name === 'first' && view.envWithoutFirst && (
+                  <small>Telegram from the environment gets none until you change this.</small>
+                )}
                 {s.name === 'pauses' && view.envAlsoPauses && (
                   <small>Telegram from the environment gets short pauses until you change this.</small>
                 )}

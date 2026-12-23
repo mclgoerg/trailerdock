@@ -42,6 +42,11 @@ export function createWatchedTitles(db: Db, now: () => number = () => Date.now()
         type,
       );
     },
+    /** A deleted profile leaves nothing behind. */
+    dropProfile(profileId: string): void {
+      db.prepare('DELETE FROM watched_titles WHERE profile_id = ?').run(profileId);
+      db.prepare('DELETE FROM notified_titles WHERE profile_id = ?').run(profileId);
+    },
     /** The titles due for a refresh; each is due again in a day. */
     takeDue(limit = 20): WatchedTitle[] {
       const due = db
