@@ -12,6 +12,8 @@ export interface SourceLabel {
   number?: number;
   /** Season the trailer is for; absent for series-level and movie trailers. */
   season?: number;
+  /** The title names an episode ("Folge 10"): an episode page, not a trailer made for the season. */
+  episode?: true;
 }
 
 const fold = (text: string): string =>
@@ -105,6 +107,15 @@ function trailerNumber(text: string): number | undefined {
 const EPISODE_REF =
   /\b(?:folge|episode|episodio|capitulo|aflevering|odcinek|bolum|ep)\.?\s*[:#n°º]*\s*\d{1,3}\b/g;
 
+/**
+ * An episode page ("Staffel 1 - Folge 10 Trailer"): a source title with an episode reference. Stricter than `EPISODE_REF`:
+ * a plural or a range ("Folgen 1-8", "Episode 1-4") covers several episodes and is not an episode page.
+ */
+const EPISODE_PAGE =
+  /\b(?:folge|episode|episodio|capitulo|aflevering|odcinek|bolum|ep)\.?\s*(?:n°|nº|#|:)?\s*\d{1,3}\b(?!\s*[-–]\s*\d)/;
+export const isEpisodeTitle = (title: string | undefined): boolean =>
+  !!title && EPISODE_PAGE.test(fold(title));
+
 /** Reads kind, number and season from a source title; every part is optional. */
 export function parseLabel(title: string | undefined): SourceLabel {
   if (!title) return {};
@@ -119,5 +130,6 @@ export function parseLabel(title: string | undefined): SourceLabel {
   else if (new RegExp(`\\b${TRAILER_WORD}`).test(rest)) result.kind = 'trailer';
   const number = trailerNumber(rest);
   if (number) result.number = number;
+  if (isEpisodeTitle(title)) result.episode = true;
   return result;
 }
