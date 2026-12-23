@@ -298,17 +298,16 @@ export function SettingsPage() {
   const coverageOf = useCoverage(draft ? [draft.preferredLanguage] : []);
 
   const loadAll = useCallback(async () => {
-    const [p, prov, ov, addons] = await Promise.all([
-      api.profiles(),
-      api.providers(),
-      api.overrides(),
-      api.addonStats().catch(() => []),
-    ]);
+    // Addon statistics read most of the history: they fill in when ready instead of holding the first render back.
+    api
+      .addonStats()
+      .then(setAddonStats)
+      .catch(() => undefined);
+    const [p, prov, ov] = await Promise.all([api.profiles(), api.providers(), api.overrides()]);
     api
       .session()
       .then((s) => setDefaultLanguage(s.defaultLanguage))
       .catch(() => undefined);
-    setAddonStats(addons);
     setProfiles(p);
     setProviders(prov);
     setOverrides(ov);

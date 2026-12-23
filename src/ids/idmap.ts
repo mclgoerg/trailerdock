@@ -306,8 +306,15 @@ export function createIdMap(db: Db, store: CacheStore, http: Http, options: IdMa
 
   const tableSize = (): number => {
     // An empty count is never kept: another thread (the serving thread loads the map, the indexer reads it) may fill the table.
-    if (!rowCount)
-      rowCount = Number((db.prepare('SELECT COUNT(*) AS n FROM idmap').get() as { n: number }).n);
+    if (!rowCount) {
+      // The load wrote the row count into the meta: a first-page probe plus that number replaces a scan of the whole table
+      // (22 MB, seconds on a cold page cache). Without meta, count.
+      const loaded = meta()?.rows;
+      rowCount =
+        loaded && db.prepare('SELECT 1 AS n FROM idmap LIMIT 1').get()
+          ? loaded
+          : Number((db.prepare('SELECT COUNT(*) AS n FROM idmap').get() as { n: number }).n);
+    }
     return rowCount;
   };
   const manifestUrl = (): string => new URL('manifest.json', url).href;

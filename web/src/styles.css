@@ -3291,9 +3291,14 @@ h3.group {
 .insights .tabs {
   display: flex;
   gap: 4px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--line);
   margin: 0 0 20px;
+}
+.insights .tabs::-webkit-scrollbar {
+  display: none;
 }
 .insights .tabs button {
   background: none;
@@ -3308,6 +3313,8 @@ h3.group {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 .insights .tabs button[aria-selected='true'] {
@@ -3746,4 +3753,77 @@ h3.group {
 .gaps-list .acts .btn.on {
   border-color: var(--mint);
   color: var(--mint);
+}
+
+/* ---- Insights polish: performance tiles, upstream days, hourly chart, source names ---- */
+.insights .metrics.perf {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+.insights .metrics.perf span,
+.insights .metrics.perf span + span {
+  border-left: 0;
+  padding-left: 0;
+}
+.insights .metrics.perf span:first-child strong {
+  color: var(--fg);
+}
+.insights .metrics.perf .tone-amber strong {
+  color: var(--amber);
+}
+.insights .metrics.perf .tone-red strong {
+  color: var(--red);
+}
+@media (min-width: 660px) {
+  .insights .metrics.perf {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.days,
+.day-hosts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.days {
+  display: grid;
+  gap: 12px;
+}
+.day-total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 4px;
+}
+.day-total span {
+  color: var(--muted);
+}
+.day-hosts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.day-hosts li span:last-child {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.hours small {
+  white-space: nowrap;
+  overflow: visible;
+}
+.src .name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+@media (max-width: 659px) {
+  .src-head,
+  .src > summary {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr) 44px 16px;
+  }
 }

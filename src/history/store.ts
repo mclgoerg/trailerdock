@@ -148,7 +148,12 @@ export function createHistory(db: Db, limit = HISTORY_LIMIT) {
         (db.prepare(`SELECT COUNT(*) AS n FROM requests r ${clause}`).get(...params) as { n: number }).n,
       );
       const rows = db
-        .prepare(`SELECT r.* FROM requests r ${clause} ORDER BY r.ts DESC LIMIT ? OFFSET ?`)
+        .prepare(
+          // A summary leaves out the settings and the log (the widest columns); toRecord only needs them to exist.
+          `SELECT r.id, r.ts, r.profile_id, r.imdb_id, r.type, r.title, r.year, r.poster, r.result, r.partial, r.queued,
+                  r.chosen_provider, '{}' AS settings, r.providers, r.output, '' AS log
+             FROM requests r ${clause} ORDER BY r.ts DESC LIMIT ? OFFSET ?`,
+        )
         .all(...params, Math.min(filter.limit ?? 50, 200), filter.offset ?? 0) as unknown as Row[];
       const items = rows.map((row): RequestSummary => {
         const { settings: _settings, log: _log, ...rest } = toRecord(row);

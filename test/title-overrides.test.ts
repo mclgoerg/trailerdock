@@ -422,13 +422,13 @@ describe('the override store', () => {
 });
 
 describe('the Gaps list', () => {
-  it('shows which titles allow the last resort and the profile switch', () => {
+  it('shows which titles allow the last resort and the profile switch', async () => {
     const d = openDb(':memory:');
     d.prepare(
       "INSERT INTO none_titles (profile_id, imdb_id, type, language, title, reason, n, first_ts, last_ts) VALUES ('p', 'tt1', 'movie', 'de-DE', 'A', 'language_unknown', 3, 1, 5000), ('p', 'tt2', 'movie', 'de-DE', 'B', 'language_unknown', 2, 1, 5000)",
     ).run();
     createTitleOverrides(d).set('p', 'tt2', 'movie', 'allow-unknown', '');
-    const report = createGaps({ db: d, now: () => 6000 }).report('p', 7, true);
+    const report = await createGaps({ db: d, now: () => 6000 }).report('p', 7, true);
     expect(report.lastResort).toBe(true);
     expect(report.items.map((i) => [i.imdbId, i.allowUnknown])).toEqual([
       ['tt1', false],
@@ -759,7 +759,7 @@ describe('stored profiles stay readable by the previous image', () => {
 });
 
 describe('Gaps: Allow for any title with an unknown-language file', () => {
-  it('flags a title whose answer is "other languages" but that holds a file with no stated language', () => {
+  it('flags a title whose answer is "other languages" but that holds a file with no stated language', async () => {
     const d = openDb(':memory:');
     d.prepare(
       "INSERT INTO none_titles (profile_id, imdb_id, type, language, title, reason, n, first_ts, last_ts) VALUES ('p', 'tt1', 'movie', 'de-DE', 'A', 'only_other_languages', 3, 1, 5000)",
@@ -771,7 +771,7 @@ describe('Gaps: Allow for any title with an unknown-language file', () => {
         candidates: [cand({ audio: [{ lang: 'fr', evidence: 'track' }] }), unknown({ id: 'u' })],
       }),
     );
-    const [item] = createGaps({ db: d, now: () => 6000 }).report('p', 7).items;
+    const [item] = (await createGaps({ db: d, now: () => 6000 }).report('p', 7)).items;
     expect(item).toMatchObject({ kind: 'other_languages', unknownFile: true });
   });
 });

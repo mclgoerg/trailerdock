@@ -417,6 +417,16 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (profile_id, imdb_id, type, action, candidate_key)
   ) WITHOUT ROWID;
   `,
+  // The serving thread counts and groups these tables on first load (Home, Insights, Settings). The wide rows (JSON bodies,
+  // outcomes) sit inline, so a scan reads every page cold: narrow covering indexes let the counts read a few small pages.
+  // (A WITHOUT ROWID index carries the primary key columns too.) Only additions: older images ignore them.
+  `
+  CREATE INDEX IF NOT EXISTS idx_answers_counts ON idx_answers (profile_id, result, trailers, provisional, optional_skipped);
+  CREATE INDEX IF NOT EXISTS idx_answers_fingerprint ON idx_answers (profile_id, fingerprint);
+  CREATE INDEX IF NOT EXISTS idx_answers_built ON idx_answers (result, built_at);
+  CREATE INDEX IF NOT EXISTS idx_candidates_at ON idx_candidates (at);
+  CREATE INDEX IF NOT EXISTS requests_stats ON requests (ts, queued, profile_id, result, imdb_id, type);
+  `,
 ];
 
 export function openDb(path: string): Db {
