@@ -197,7 +197,7 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
     db
       .prepare(
         `WITH delivered AS (
-           SELECT id, MAX(ts) AS ts, imdb_id FROM requests
+           SELECT id, MAX(ts) AS ts, imdb_id FROM requests INDEXED BY requests_stats
             WHERE ts >= ? AND result IN ('preferred', 'fallback') GROUP BY imdb_id ORDER BY ts DESC LIMIT ?
          )
          SELECT r.id, r.ts, r.imdb_id, r.type, r.title, r.year, r.result,
@@ -260,12 +260,13 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
   const chosenOf = db.prepare(
     "SELECT json_extract(candidate, '$.result.language') AS language FROM request_candidates WHERE request_id = ? AND decision = 'selected' AND rank = 1",
   );
-  // One pass: the page of entries and, via COUNT() OVER (), how many exceptions exist in total.
+  // One pass: the page of entries and, via COUNT() OVER (), how many exceptions exist in total. Only the page joins the wide
+  // history rows (the count needs every open title, not its row).
   const attentionRows = db
     .prepare(
       `WITH latest AS (${newestPerTitle}),
             open AS (SELECT id, ts, COUNT(*) OVER () AS total FROM latest WHERE result != 'preferred')
-       SELECT r.*, o.total AS total FROM open o JOIN requests r ON r.id = o.id ORDER BY o.ts DESC LIMIT ?`,
+       SELECT r.*, o.total AS total FROM (SELECT * FROM open ORDER BY ts DESC LIMIT ?) o JOIN requests r ON r.id = o.id ORDER BY o.ts DESC`,
     )
     .all(since, ATTENTION_LIMIT) as unknown as (Row & { total: number })[];
   const attentionTotal = attentionRows.length ? Number(attentionRows[0]!.total) : 0;
