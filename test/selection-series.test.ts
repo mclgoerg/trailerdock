@@ -776,13 +776,15 @@ describe('season fill', () => {
       expect(parseLabel('Game Of Thrones - staffel 1 - folge 10 Trailer OV')).toEqual({
         kind: 'trailer',
         season: 1,
+        episode: true,
       });
       expect(parseLabel('Game Of Thrones - staffel 5 - folge 10 Trailer (2) OV')).toEqual({
         kind: 'trailer',
         season: 5,
         number: 2,
+        episode: true,
       });
-      expect(parseLabel('Season 2 Episode 4 Teaser')).toEqual({ kind: 'teaser', season: 2 });
+      expect(parseLabel('Season 2 Episode 4 Teaser')).toEqual({ kind: 'teaser', season: 2, episode: true });
       expect(parseLabel('Saison 3 Bande-annonce 2')).toEqual({ kind: 'trailer', season: 3, number: 2 });
     });
 

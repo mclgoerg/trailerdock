@@ -179,8 +179,13 @@ function seasonRank(season: number | undefined, latestSeasonFirst: boolean): num
 
 /** The season only means something for series: a movie trailer "Season …" is not one. */
 const itemLabel = (label: SourceLabel, season: number | undefined): SourceLabel => {
-  const { kind, number } = label;
-  return { ...(kind ? { kind } : {}), ...(number ? { number } : {}), ...(season ? { season } : {}) };
+  const { kind, number, episode } = label;
+  return {
+    ...(kind ? { kind } : {}),
+    ...(number ? { number } : {}),
+    ...(season ? { season } : {}),
+    ...(episode ? { episode } : {}),
+  };
 };
 
 /** The default limit for a series: AIOMetadata's Jellyfin layer shows up to 8 trailers. */
@@ -245,6 +250,8 @@ function perSeason(
   const pick = pickPerSeason(kept, {
     title: (q) => q.candidate.title,
     rank: (q) =>
+      // An episode page only serves a season that has no other trailer in its language.
+      (labels.get(q.index)?.episode ? 1e9 : 0) +
       (q.evidence === 'market-code' ? 1e7 : 0) +
       kindOrder(labels.get(q.index)?.kind ?? q.candidate.kind) * 2e6 +
       (q.match === 'loose' ? 8e5 : 0) +
@@ -277,8 +284,13 @@ function perSeason(
     cap - chosen.size,
   ))
     chosen.add(q);
+  // An episode page is only the season's trailer when the season has no other: never a second one.
+  const seasonOf = (q: Qualified): number => labels.get(q.index)?.season ?? 0;
+  const isEpisode = (q: Qualified): boolean => labels.get(q.index)?.episode === true;
+  const real = new Set(pick.primary.filter((q) => !isEpisode(q)).map(seasonOf));
   for (const q of pick.spare) {
     if (chosen.size >= cap) break;
+    if (isEpisode(q) && real.has(seasonOf(q))) continue;
     if (!isFill(q)) chosen.add(q);
   }
   for (const q of kept) {
@@ -356,7 +368,13 @@ export function selectTrailers(
     qualified.splice(qualified.indexOf(q), 1);
   }
 
-  const labels = new Map(qualified.map((q) => [q.index, parseLabel(q.candidate.title)]));
+  // An episode page needs a season to count as one (the name and the ranking follow the same rule).
+  const labels = new Map<number, SourceLabel>(
+    qualified.map((q) => {
+      const { episode, ...label } = parseLabel(q.candidate.title);
+      return [q.index, episode && label.season ? { ...label, episode } : label];
+    }),
+  );
   // Only the best available language is returned: fallbacks are not needed when the preferred language has hits. A series
   // that fills seasons decides per season instead (series-level counts as one): a season keeps the trailers of its own
   // best language, so seasons without a preferred trailer get the original, then a fallback language.
@@ -400,8 +418,11 @@ export function selectTrailers(
     type === 'series' ? labels.get(q.index)?.season : undefined;
   const season = (q: Qualified): number => seasonRank(seasonOf(q), settings.latestSeasonFirst === true);
   // A series lists the trailer of a season before its final trailer, teaser and clip; a movie ranks them last.
+  // An episode page ranks behind every other trailer of its season.
   const kind = (q: Qualified): number =>
-    type === 'series' ? kindOrder(labels.get(q.index)?.kind ?? q.candidate.kind) : 0;
+    type === 'series'
+      ? kindOrder(labels.get(q.index)?.kind ?? q.candidate.kind) + (labels.get(q.index)?.episode ? 10 : 0)
+      : 0;
   rest.sort((a, b) =>
     compareTuples(
       rankKey(a, settings.preferredQuality, season, kind),

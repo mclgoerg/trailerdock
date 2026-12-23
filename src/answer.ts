@@ -41,7 +41,7 @@ const troubledOptional = (run: IndexedRun, core: ReadonlySet<string>): boolean =
   (run.outcome.status === 'failed' || !!run.outcome.partial || !!run.outcome.refreshError);
 
 /** Bumped when the selection or the stream names change, so published answers are rebuilt from the stored candidates. */
-const ANSWER_FORMAT = 8;
+const ANSWER_FORMAT = 9;
 
 /** The part of a profile that decides what an answer contains; a change makes published answers stale (not wrong). */
 export function fingerprint(settings: Settings, publicUrl: string): string {
