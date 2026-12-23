@@ -119,7 +119,7 @@ describe('gap list and mute (database)', () => {
     return { db, insights, gaps, none, store };
   };
 
-  it('lists the most asked first with the stored candidates, counts per kind and the index totals', () => {
+  it('lists the most asked first with the stored candidates, counts per kind and the index totals', async () => {
     const { db, gaps, none, store } = setup();
     none('tt0000001', 'no_source', 3);
     none('tt0000002', 'no_ids', 5);
@@ -128,7 +128,7 @@ describe('gap list and mute (database)', () => {
     db.prepare(
       "INSERT INTO idx_answers (profile_id, imdb_id, type, fingerprint, body, result, trailers, built_at, fresh_until) VALUES ('p1', 'tt0000001', 'series', 'f', '{}', 'none', 0, 0, 0), ('p1', 'tt0000009', 'series', 'f', '{}', 'preferred', 2, 0, 0)",
     ).run();
-    const report = gaps.report('p1', 7);
+    const report = await gaps.report('p1', 7);
     expect(report.items.map((i) => [i.imdbId, i.kind, i.asked])).toEqual([
       ['tt0000002', 'no_ids', 5],
       ['tt0000001', 'language_unknown', 3],
@@ -138,7 +138,7 @@ describe('gap list and mute (database)', () => {
     expect(report.muted).toEqual([]);
   });
 
-  it('muted titles do not use up the limit and can be listed and unmuted whatever the range', () => {
+  it('muted titles do not use up the limit and can be listed and unmuted whatever the range', async () => {
     const { db, gaps, none } = setup();
     for (let i = 0; i < 60; i += 1) none(`tt${String(1000 + i).padStart(7, '0')}`, 'no_source', 70 - i);
     for (let i = 0; i < 5; i += 1) gaps.mute('p1', `tt${String(1000 + i).padStart(7, '0')}`, 'series');
@@ -146,7 +146,7 @@ describe('gap list and mute (database)', () => {
     gaps.mute('p1', 'tt9999999', 'series');
     db.prepare('UPDATE none_titles SET last_ts = 1 WHERE imdb_id = ?').run('tt0001005');
     gaps.mute('p1', 'tt0001005', 'series');
-    const report = gaps.report('p1', 7);
+    const report = await gaps.report('p1', 7);
     expect(report.items).toHaveLength(50);
     expect(report.items[0]!.imdbId).toBe('tt0001006');
     expect(report.muted.map((m) => m.imdbId).sort()).toEqual(
@@ -158,22 +158,22 @@ describe('gap list and mute (database)', () => {
       kind: 'nothing_found',
     });
     gaps.unmute('p1', 'tt9999999', 'series');
-    expect(gaps.report('p1', 7).muted).toHaveLength(6);
+    expect((await gaps.report('p1', 7)).muted).toHaveLength(6);
   });
 
-  it('a muted title leaves the gap list and "most asked" until it is unmuted; mutes are per profile', () => {
+  it('a muted title leaves the gap list and "most asked" until it is unmuted; mutes are per profile', async () => {
     const { gaps, insights, none } = setup();
     none('tt0000001', 'no_source', 2);
     none('tt0000001', 'no_source', 1, 'p2');
     gaps.mute('p1', 'tt0000001', 'series');
     gaps.mute('p1', 'tt0000001', 'series');
-    expect(gaps.report('p1', 7).items).toEqual([]);
-    expect(gaps.report('p1', 7).muted.map((i) => i.imdbId)).toEqual(['tt0000001']);
-    expect(gaps.report('p2', 7).items).toHaveLength(1);
+    expect((await gaps.report('p1', 7)).items).toEqual([]);
+    expect((await gaps.report('p1', 7)).muted.map((i) => i.imdbId)).toEqual(['tt0000001']);
+    expect((await gaps.report('p2', 7)).items).toHaveLength(1);
     expect(insights.topNone(10).map((t) => t.profileId)).toEqual(['p2']);
     gaps.unmute('p1', 'tt0000001', 'series');
-    expect(gaps.report('p1', 7).items).toHaveLength(1);
-    expect(gaps.report('p1', 7).muted).toEqual([]);
+    expect((await gaps.report('p1', 7)).items).toHaveLength(1);
+    expect((await gaps.report('p1', 7)).muted).toEqual([]);
     expect(insights.topNone(10)).toHaveLength(2);
   });
 });

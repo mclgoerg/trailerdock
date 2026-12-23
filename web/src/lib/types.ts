@@ -205,7 +205,7 @@ export interface InsightsReport {
     withTrailers: number;
     provisional: number;
     optionalSkipped: number;
-    candidates: number;
+    candidates: number | null;
     byResult: Record<string, number>;
     dropped: number;
   };

@@ -11,6 +11,7 @@ import {
   spanLabel,
 } from '../lib/format';
 import { plural } from '../lib/gaps';
+import { durationLabel, eventLoopTone, hourSlots, hourTick, newest, stripPrivateUse } from '../lib/insights';
 import { languageName } from '../lib/lang';
 import { providerName, upstreamName } from '../lib/media';
 import type { InsightsReport } from '../lib/types';
@@ -98,6 +99,8 @@ export function InsightsPage() {
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const [allTitles, setAllTitles] = useState(false);
+  const [allAlerts, setAllAlerts] = useState(false);
+  const [allTrailers, setAllTrailers] = useState(false);
   const [tab, setTabState] = useState<Tab>(tabFromHash);
   useEffect(() => {
     const onHash = () => setTabState(tabFromHash());
@@ -157,7 +160,8 @@ export function InsightsPage() {
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1]);
   const reasonTotal = reasons.reduce((a, [, n]) => a + n, 0);
-  const maxHour = Math.max(1, ...aio.hours.map((h) => h.answers));
+  const hourly = hourSlots(aio.hours, Date.now());
+  const maxHour = Math.max(1, ...hourly.map((h) => h.answers));
   const pauses = Object.entries(prov.pauses).filter(([, s]) => s > 0);
   const backlog = q.byPriority ?? [];
   const backlogTotal = backlog.reduce((a, b) => a + b, 0);
@@ -188,21 +192,22 @@ export function InsightsPage() {
         </div>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="Insights sections">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls="tabpanel"
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-            {t.id === 'gaps' && <span className="pill">new</span>}
-          </button>
-        ))}
+      <div className="tabs-wrap">
+        <div className="tabs" role="tablist" aria-label="Insights sections">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls="tabpanel"
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
       <div id="tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'gaps' && <GapsPanel range={range} />}
@@ -371,8 +376,8 @@ export function InsightsPage() {
                 <small>
                   {num(data.index.answers)} published answers ·{' '}
                   {pct(data.index.answers ? data.index.withTrailers / data.index.answers : null)} with a
-                  trailer · {num(data.index.candidates)} source answers stored · {num(q.perHour)} titles per
-                  hour
+                  trailer · {data.index.candidates === null ? '–' : num(data.index.candidates)} source answers
+                  stored · {num(q.perHour)} titles per hour
                 </small>
                 <small id="provisional-share">
                   Provisional (a core source failed):{' '}
@@ -486,8 +491,8 @@ export function InsightsPage() {
                       <Icon name="down" className="down" />
                     </summary>
                     <p className="src-more">
-                      p50 {ms(h.p50)} · p95 {ms(h.p95)} · {num(h.ok + h.empty)} answered · {num(h.failed)}{' '}
-                      failed · {num(h.timeout)} timed out
+                      {h.p50 !== null || h.p95 !== null ? `p50 ${ms(h.p50)} · p95 ${ms(h.p95)} · ` : ''}
+                      {num(h.ok + h.empty)} answered · {num(h.failed)} failed · {num(h.timeout)} timed out
                       {wins ? ` · ${num(won)} unique wins of ${num(wins.preferred)}` : ''}
                       {h.lastError && (
                         <small className="error">
@@ -521,16 +526,16 @@ export function InsightsPage() {
               <p className="muted">
                 {alerts.transports.length
                   ? `Delivered through ${alerts.transports.join(', ')}.`
-                  : 'No transport configured: alerts are only listed here.'}{' '}
+                  : 'Alerts are only listed here; to get them elsewhere, set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.'}{' '}
                 {alerts.counts['sent'] ?? 0} sent · {alerts.counts['pending'] ?? 0} waiting ·{' '}
                 {alerts.counts['failed'] ?? 0} failed · {alerts.counts['local'] ?? 0} recorded.
               </p>
               <ul className="titles" aria-label="Last alerts">
-                {alerts.last.map((a) => (
+                {newest(alerts.last, allAlerts).map((a) => (
                   <li key={a.id}>
                     <span className="ph" />
                     <span>
-                      <b>{a.title}</b>
+                      <b>{stripPrivateUse(a.title)}</b>
                       <small>
                         {a.state} · {relativeTime(a.ts)} · {a.body}
                         {a.lastError ? ` · ${a.lastError}` : ''}
@@ -540,22 +545,25 @@ export function InsightsPage() {
                 ))}
                 {!alerts.last.length && <li className="muted">No alerts yet.</li>}
               </ul>
+              {alerts.last.length > 5 && (
+                <button type="button" className="btn quiet" onClick={() => setAllAlerts(!allAlerts)}>
+                  {allAlerts ? 'Show fewer' : `Show all ${alerts.last.length}`}
+                  <Icon name="down" className={allAlerts ? 'up' : ''} />
+                </button>
+              )}
               <button className="btn" id="testAlert" onClick={test} disabled={sending}>
                 <Icon name="alert" /> Send test alert
               </button>
-              <p className="muted">
-                Alerts are configured with <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code>.
-              </p>
               <h3>New trailers found</h3>
               <ul className="titles" aria-label="New trailers">
-                {data.newTrailers.map((e) => (
+                {newest(data.newTrailers, allTrailers).map((e) => (
                   <li key={e.id}>
                     <span className="ph" />
                     <span>
-                      <b>{e.title ?? e.imdbId}</b>
+                      <b>{stripPrivateUse(e.title ?? e.imdbId)}</b>
                       <small>
-                        {e.kind.replace('_', ' ')} · {e.provider ? providerName(e.provider) : ''} · {e.detail}{' '}
-                        · {relativeTime(e.ts)}
+                        {e.kind.replace('_', ' ')} · {e.provider ? providerName(e.provider) : ''} ·{' '}
+                        {stripPrivateUse(e.detail)} · {relativeTime(e.ts)}
                       </small>
                     </span>
                   </li>
@@ -564,6 +572,12 @@ export function InsightsPage() {
                   <li className="muted">Nothing new yet. Upcoming and recent titles are refreshed daily.</li>
                 )}
               </ul>
+              {data.newTrailers.length > 5 && (
+                <button type="button" className="btn quiet" onClick={() => setAllTrailers(!allTrailers)}>
+                  {allTrailers ? 'Show fewer' : `Show all ${data.newTrailers.length}`}
+                  <Icon name="down" className={allTrailers ? 'up' : ''} />
+                </button>
+              )}
             </Fold>
 
             <Fold
@@ -572,7 +586,7 @@ export function InsightsPage() {
               summary="performance, upstream requests, AIOMetadata traffic"
             >
               <h3>Performance</h3>
-              <div className="metrics">
+              <div className="metrics perf">
                 <span>
                   <strong>{ms(perf.meta.p50Ms)}</strong>p50
                 </span>
@@ -582,33 +596,39 @@ export function InsightsPage() {
                 <span>
                   <strong>{num(perf.meta.non200)}</strong>non-200 of {num(perf.meta.requests)}
                 </span>
-                <span>
-                  <strong>{ms(perf.eventLoop.p99Ms)}</strong>event loop p99
+                <span className={`tone-${eventLoopTone(perf.eventLoop.p99Ms)}`}>
+                  <strong>{durationLabel(perf.eventLoop.p99Ms)}</strong>event loop p99 (worst 10 s window)
                 </span>
               </div>
               <p className="muted">
                 Meta route as TrailerDock sees it (server side, from request to the last byte). Latency is a
-                bucket upper bound (25 % steps).
+                bucket upper bound (25 % steps). The event loop is sampled in 10 s windows; the figure is the
+                slowest window's p99, against a 30 ms target.
                 {Object.keys(perf.meta.byStatus).length > 0 &&
                   ` Statuses other than 200: ${Object.entries(perf.meta.byStatus)
                     .map(([code, n]) => `${code} ×${n}`)
                     .join(', ')}.`}
               </p>
               <h3>Upstream requests per day</h3>
-              <ul className="irows" aria-label="Upstream requests per host">
+              <ul className="days" aria-label="Upstream requests per day">
                 {data.upstream.map((d) => (
                   <li key={d.day}>
-                    <span className="k">{d.day}</span>
-                    <span className="v wide">
-                      {num(d.total)} requests
-                      {d.throttled ? ` · ${d.throttled} throttled` : ''}
-                      {d.errors ? ` · ${d.errors} failed` : ''}
-                      {' · '}
-                      {d.hosts
-                        .slice(0, 6)
-                        .map((h) => `${h.host} ${num(h.requests)}`)
-                        .join(', ')}
-                    </span>
+                    <p className="day-total">
+                      <b>{d.day}</b>
+                      <span>
+                        {num(d.total)} requests
+                        {d.throttled ? ` · ${num(d.throttled)} throttled` : ''}
+                        {d.errors ? ` · ${num(d.errors)} failed` : ''}
+                      </span>
+                    </p>
+                    <ul className="day-hosts">
+                      {d.hosts.slice(0, 6).map((h) => (
+                        <li key={h.host}>
+                          <span>{h.host}</span>
+                          <span>{num(h.requests)}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </li>
                 ))}
                 {!data.upstream.length && <li className="muted">No upstream requests recorded yet.</li>}
@@ -618,17 +638,17 @@ export function InsightsPage() {
                 {pct(aio.coldWarm.warmShare)} answered from a warm cache · {num(aio.coldWarm.cold)} cold
                 lookups.
               </p>
+              {aio.hours.length === 0 && <p className="muted">No traffic recorded yet.</p>}
               <ul className="hours" aria-label="Lookups per hour">
-                {aio.hours.slice(-24).map((h) => (
-                  <li key={h.hour} title={`${h.hour}: ${h.answers} lookups`}>
+                {hourly.map((h, i) => (
+                  <li key={h.hour} title={`${h.hour}:00 UTC: ${h.answers} lookups`}>
                     <span
                       className="col"
-                      style={{ height: `${Math.max(3, (h.answers / maxHour) * 100)}%` }}
+                      style={{ height: h.answers ? `${Math.max(3, (h.answers / maxHour) * 100)}%` : '2px' }}
                     />
-                    <small>{h.hour.slice(11)}</small>
+                    <small>{hourTick(i, hourly.length, h.hour)}</small>
                   </li>
                 ))}
-                {!aio.hours.length && <li className="muted">No traffic recorded yet.</li>}
               </ul>
               <h3>ID sources</h3>
               <p className="muted">

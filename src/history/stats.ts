@@ -146,7 +146,15 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
   const total = Object.values(byResult).reduce((a, b) => a + b, 0);
   const count = (result: RequestRecord['result']) => byResult[result] ?? 0;
 
-  // Share per profile and language: the one overall number would hide that profiles want different languages.
+  // Share per profile and language: the one overall number would hide that profiles want different languages. The counts come
+  // from the covering `requests_stats` index (no wide history row is read); the language is the profile's current one, or
+  // for a deleted profile the one its newest history row carries.
+  const languageOfProfile = db.prepare(
+    "SELECT json_extract(settings, '$.preferredLanguage') AS language FROM profiles WHERE id = ?",
+  );
+  const languageFromHistory = db.prepare(
+    "SELECT json_extract(settings, '$.preferredLanguage') AS language FROM requests WHERE profile_id = ? ORDER BY ts DESC LIMIT 1",
+  );
   const nameOfProfile = db.prepare('SELECT name FROM profiles WHERE id = ?');
   const nameFromHistory = db.prepare(
     "SELECT json_extract(output, '$.profileName') AS name FROM requests WHERE profile_id = ? ORDER BY ts DESC LIMIT 1",
@@ -154,14 +162,15 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
   const profiles = (
     db
       .prepare(
-        `SELECT profile_id AS profileId,
-                json_extract(settings, '$.preferredLanguage') AS language,
-                COUNT(*) AS total,
-                SUM(result = 'preferred') AS preferred
-           FROM requests WHERE ts >= ? AND queued = 0 GROUP BY profile_id, language ORDER BY total DESC, profile_id`,
+        `SELECT profile_id AS profileId, COUNT(*) AS total, SUM(result = 'preferred') AS preferred
+           FROM requests INDEXED BY requests_stats WHERE ts >= ? AND queued = 0 GROUP BY profile_id ORDER BY total DESC, profile_id`,
       )
-      .all(since) as { profileId: string; language: string | null; total: number; preferred: number }[]
+      .all(since) as { profileId: string; total: number; preferred: number }[]
   ).map((r): ProfileShare => {
+    const language =
+      (languageOfProfile.get(r.profileId) as { language: string | null } | undefined)?.language ??
+      (languageFromHistory.get(r.profileId) as { language: string | null } | undefined)?.language ??
+      null;
     // A deleted profile keeps the name its history rows carry.
     const name =
       (nameOfProfile.get(r.profileId) as { name: string } | undefined)?.name ??
@@ -170,7 +179,7 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
     return {
       profileId: r.profileId,
       name,
-      language: r.language ?? '',
+      language: language ?? '',
       total: Number(r.total),
       preferred: Number(r.preferred),
       share: Number(r.preferred) / Number(r.total),
@@ -181,13 +190,15 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
     if (p.language) languageTotals.set(p.language, (languageTotals.get(p.language) ?? 0) + p.total);
   const preferredLanguage = [...languageTotals].sort((a, b) => b[1] - a[1])[0]?.[0];
 
-  // Newest delivery per title (any profile), with the selected candidate #1.
+  // Newest delivery per title (any profile), with the selected candidate #1. Only the newest few titles take the join with the
+  // stored candidates (a cold page cache would otherwise read that of every delivery in the range); a few more than needed
+  // cover titles without a selected candidate.
   const recent = (
     db
       .prepare(
         `WITH delivered AS (
-           SELECT id, MAX(ts) AS ts, imdb_id FROM requests
-            WHERE ts >= ? AND result IN ('preferred', 'fallback') GROUP BY imdb_id
+           SELECT id, MAX(ts) AS ts, imdb_id FROM requests INDEXED BY requests_stats
+            WHERE ts >= ? AND result IN ('preferred', 'fallback') GROUP BY imdb_id ORDER BY ts DESC LIMIT ?
          )
          SELECT r.id, r.ts, r.imdb_id, r.type, r.title, r.year, r.result,
                 json_extract(r.output, '$.profileName') AS profileName,
@@ -199,7 +210,7 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
            JOIN request_candidates c ON c.request_id = d.id AND c.decision = 'selected' AND c.rank = 1
           ORDER BY d.ts DESC LIMIT ?`,
       )
-      .all(since, RECENT_LIMIT) as {
+      .all(since, RECENT_LIMIT * 4, RECENT_LIMIT) as {
       id: string;
       ts: number;
       imdb_id: string;
@@ -249,12 +260,13 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
   const chosenOf = db.prepare(
     "SELECT json_extract(candidate, '$.result.language') AS language FROM request_candidates WHERE request_id = ? AND decision = 'selected' AND rank = 1",
   );
-  // One pass: the page of entries and, via COUNT() OVER (), how many exceptions exist in total.
+  // One pass: the page of entries and, via COUNT() OVER (), how many exceptions exist in total. Only the page joins the wide
+  // history rows (the count needs every open title, not its row).
   const attentionRows = db
     .prepare(
       `WITH latest AS (${newestPerTitle}),
             open AS (SELECT id, ts, COUNT(*) OVER () AS total FROM latest WHERE result != 'preferred')
-       SELECT r.*, o.total AS total FROM open o JOIN requests r ON r.id = o.id ORDER BY o.ts DESC LIMIT ?`,
+       SELECT r.id, r.ts, r.imdb_id, r.type, r.title, r.year, r.result, r.settings, r.providers, r.output, o.total AS total FROM (SELECT * FROM open ORDER BY ts DESC LIMIT ?) o JOIN requests r ON r.id = o.id ORDER BY o.ts DESC`,
     )
     .all(since, ATTENTION_LIMIT) as unknown as (Row & { total: number })[];
   const attentionTotal = attentionRows.length ? Number(attentionRows[0]!.total) : 0;
@@ -324,38 +336,62 @@ export interface AddonStat {
 
 /**
  * Per-addon numbers of the generic addon provider over the last 7 days, from the providers column of the history.
- * Runs answered from the provider cache are not counted again.
+ * Runs answered from the provider cache are not counted again. The wide `providers` column is read one row at a time with
+ * `yieldIfDue()` between rows (the history spans most of the file, so a cold page cache would otherwise hold the event
+ * loop for seconds); the newest ids come from the narrow `requests_ts` index.
  */
-export function addonStats(db: Db, now: number = Date.now()): AddonStat[] {
-  const rows = db
-    .prepare(
-      `SELECT json_extract(a.value, '$.host') AS host,
-              COUNT(*) AS runs,
-              SUM(json_extract(a.value, '$.direct')) AS direct,
-              SUM(json_extract(a.value, '$.youtube')) AS youtube,
-              AVG(json_extract(a.value, '$.durationMs')) AS avgMs,
-              SUM(json_extract(a.value, '$.status') != 'ok') AS failed
-         FROM requests r, json_each(r.providers) p, json_each(p.value, '$.addons') a
-        WHERE r.ts >= ?
-          AND json_extract(p.value, '$.providerId') = 'stremio-addon'
-          AND COALESCE(json_extract(p.value, '$.cached'), 0) = 0
-        GROUP BY host
-        ORDER BY host`,
-    )
-    .all(now - RANGE_MS['7d']) as {
-    host: string;
-    runs: number;
-    direct: number;
-    youtube: number;
-    avgMs: number;
-    failed: number;
+export async function addonStats(
+  db: Db,
+  now: number = Date.now(),
+  yieldIfDue: () => Promise<void> = async () => {},
+): Promise<AddonStat[]> {
+  const ids = db.prepare('SELECT id FROM requests WHERE ts >= ?').all(now - RANGE_MS['7d']) as {
+    id: string;
   }[];
-  return rows.map((r) => ({
-    host: r.host,
-    runs: Number(r.runs),
-    direct: Number(r.direct ?? 0),
-    youtube: Number(r.youtube ?? 0),
-    avgMs: Math.round(Number(r.avgMs ?? 0)),
-    failed: Number(r.failed ?? 0),
-  }));
+  const providersOf = db.prepare('SELECT providers FROM requests WHERE id = ?');
+  const perHost = new Map<
+    string,
+    { runs: number; direct: number; youtube: number; ms: number; timed: number; failed: number }
+  >();
+  for (const { id } of ids) {
+    const row = providersOf.get(id) as { providers: string } | undefined;
+    if (!row) continue;
+    for (const provider of JSON.parse(row.providers) as {
+      providerId: string;
+      cached?: boolean;
+      addons?: { host: string; direct?: boolean; youtube?: boolean; durationMs?: number; status?: string }[];
+    }[]) {
+      if (provider.providerId !== 'stremio-addon' || provider.cached) continue;
+      for (const addon of provider.addons ?? []) {
+        const stat = perHost.get(addon.host) ?? {
+          runs: 0,
+          direct: 0,
+          youtube: 0,
+          ms: 0,
+          timed: 0,
+          failed: 0,
+        };
+        stat.runs += 1;
+        stat.direct += Number(addon.direct ?? 0);
+        stat.youtube += Number(addon.youtube ?? 0);
+        if (typeof addon.durationMs === 'number') {
+          stat.ms += addon.durationMs;
+          stat.timed += 1;
+        }
+        if (addon.status !== undefined && addon.status !== 'ok') stat.failed += 1;
+        perHost.set(addon.host, stat);
+      }
+    }
+    await yieldIfDue();
+  }
+  return [...perHost]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([host, r]) => ({
+      host,
+      runs: r.runs,
+      direct: r.direct,
+      youtube: r.youtube,
+      avgMs: r.timed ? Math.round(r.ms / r.timed) : 0,
+      failed: r.failed,
+    }));
 }

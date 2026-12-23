@@ -21,7 +21,7 @@ process.on('unhandledRejection', (reason) => {
 });
 let built: ReturnType<typeof buildApp>;
 try {
-  built = buildApp(env);
+  built = buildApp(env, { warmCaches: true });
 } catch (error) {
   // The managed profiles (PROFILE_*, CONFIG_FILE) and the sign-in settings are checked while the app is built.
   console.error(`Invalid configuration: ${(error as Error).message}`);

@@ -75,6 +75,63 @@ export function createHistory(db: Db, limit = HISTORY_LIMIT) {
     };
   }
 
+  /** The rows of a list page, one per step (so a caller can give the event loop a turn between them), then the page. */
+  function* summaries(filter: HistoryFilter): Generator<void, { items: RequestSummary[]; total: number }> {
+    const where: string[] = [];
+    const params: (string | number)[] = [];
+    if (!filter.queued) where.push('r.queued = 0');
+    if (filter.result) {
+      where.push('r.result = ?');
+      params.push(filter.result);
+    }
+    if (filter.provider) {
+      where.push(
+        'EXISTS (SELECT 1 FROM request_candidates c WHERE c.request_id = r.id AND c.provider_id = ?)',
+      );
+      params.push(filter.provider);
+    }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const total = Number(
+      (db.prepare(`SELECT COUNT(*) AS n FROM requests r ${clause}`).get(...params) as { n: number }).n,
+    );
+    const rows = db
+      .prepare(
+        // A summary leaves out the settings and the log (the widest columns); toRecord only needs them to exist.
+        `SELECT r.id, r.ts, r.profile_id, r.imdb_id, r.type, r.title, r.year, r.poster, r.result, r.partial, r.queued,
+                r.chosen_provider, '{}' AS settings, r.providers, r.output, '' AS log
+           FROM requests r ${clause} ORDER BY r.ts DESC LIMIT ? OFFSET ?`,
+      )
+      .all(...params, Math.min(filter.limit ?? 50, 200), filter.offset ?? 0) as unknown as Row[];
+    const chosenOf = db.prepare(
+      "SELECT candidate FROM request_candidates WHERE request_id = ? AND decision = 'selected' ORDER BY rank LIMIT 1",
+    );
+    const items: RequestSummary[] = [];
+    for (const row of rows) {
+      const { settings: _settings, log: _log, ...rest } = toRecord(row);
+      void _settings;
+      void _log;
+      const chosenRow = chosenOf.get(row.id) as { candidate: string } | undefined;
+      const chosen = chosenRow ? (JSON.parse(chosenRow.candidate) as CandidateRecord) : undefined;
+      items.push({
+        ...rest,
+        chosen:
+          chosen && chosen.result.decision === 'selected'
+            ? {
+                providerId: chosen.candidate.providerId,
+                language: chosen.result.language,
+                evidence: chosen.candidate.audio[0]?.evidence ?? 'unknown',
+                height: chosen.result.height ?? chosen.candidate.height,
+                sourceHeight: chosen.candidate.height,
+                mode: chosen.result.mode,
+                fallback: rest.result === 'fallback',
+              }
+            : undefined,
+      });
+      yield;
+    }
+    return { items, total };
+  }
+
   return {
     /** Stores a request. Every URL and text passes through the redaction before it reaches the database. */
     record(request: RequestRecord): void {
@@ -130,53 +187,24 @@ export function createHistory(db: Db, limit = HISTORY_LIMIT) {
     },
 
     list(filter: HistoryFilter = {}): { items: RequestSummary[]; total: number } {
-      const where: string[] = [];
-      const params: (string | number)[] = [];
-      if (!filter.queued) where.push('r.queued = 0');
-      if (filter.result) {
-        where.push('r.result = ?');
-        params.push(filter.result);
+      const walk = summaries(filter);
+      let step = walk.next();
+      while (!step.done) step = walk.next();
+      return step.value;
+    },
+
+    /** `list` with `yieldIfDue()` awaited after every row: each one reads its stored candidate, a cold-cache disk read. */
+    async listSliced(
+      filter: HistoryFilter,
+      yieldIfDue: () => Promise<void>,
+    ): Promise<{ items: RequestSummary[]; total: number }> {
+      const walk = summaries(filter);
+      let step = walk.next();
+      while (!step.done) {
+        await yieldIfDue();
+        step = walk.next();
       }
-      if (filter.provider) {
-        where.push(
-          'EXISTS (SELECT 1 FROM request_candidates c WHERE c.request_id = r.id AND c.provider_id = ?)',
-        );
-        params.push(filter.provider);
-      }
-      const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-      const total = Number(
-        (db.prepare(`SELECT COUNT(*) AS n FROM requests r ${clause}`).get(...params) as { n: number }).n,
-      );
-      const rows = db
-        .prepare(`SELECT r.* FROM requests r ${clause} ORDER BY r.ts DESC LIMIT ? OFFSET ?`)
-        .all(...params, Math.min(filter.limit ?? 50, 200), filter.offset ?? 0) as unknown as Row[];
-      const items = rows.map((row): RequestSummary => {
-        const { settings: _settings, log: _log, ...rest } = toRecord(row);
-        void _settings;
-        void _log;
-        const chosenRow = db
-          .prepare(
-            "SELECT candidate FROM request_candidates WHERE request_id = ? AND decision = 'selected' ORDER BY rank LIMIT 1",
-          )
-          .get(row.id) as { candidate: string } | undefined;
-        const chosen = chosenRow ? (JSON.parse(chosenRow.candidate) as CandidateRecord) : undefined;
-        return {
-          ...rest,
-          chosen:
-            chosen && chosen.result.decision === 'selected'
-              ? {
-                  providerId: chosen.candidate.providerId,
-                  language: chosen.result.language,
-                  evidence: chosen.candidate.audio[0]?.evidence ?? 'unknown',
-                  height: chosen.result.height ?? chosen.candidate.height,
-                  sourceHeight: chosen.candidate.height,
-                  mode: chosen.result.mode,
-                  fallback: rest.result === 'fallback',
-                }
-              : undefined,
-        };
-      });
-      return { items, total };
+      return step.value;
     },
 
     count(): number {

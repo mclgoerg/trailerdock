@@ -262,7 +262,7 @@ describe('request stats', () => {
 
     it('reports the preferred-language share per profile instead of one number for one language', async () => {
       world = await buildWorld();
-      const jp = world.services.profiles.create('Japan trip');
+      const jp = world.services.profiles.create('Japan trip', { preferredLanguage: 'ja-JP' });
       add(world, { result: 'preferred' });
       add(world, { result: 'none' });
       add(world, { result: 'preferred' });
@@ -377,7 +377,7 @@ describe('request stats', () => {
       ]);
       run('r3', NOW - 3000, [ok('trailerio.cc', 9, 0, 1)], true);
       run('r4', NOW - RANGE_MS['7d'] - 1000, [ok('trailerio.cc', 9, 0, 1)]);
-      expect(addonStats(db, NOW)).toEqual([
+      expect(await addonStats(db, NOW)).toEqual([
         { host: 'streailer.elfhosted.com', runs: 2, direct: 0, youtube: 2, avgMs: 2000, failed: 1 },
         { host: 'trailerio.cc', runs: 2, direct: 4, youtube: 0, avgMs: 500, failed: 0 },
       ]);

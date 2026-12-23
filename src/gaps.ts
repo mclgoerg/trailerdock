@@ -1,6 +1,7 @@
 import type { Db } from './db/index.js';
 import type { Candidate } from './providers/types.js';
 import { statesNoLanguage } from './selection/curation.js';
+import { answerCounts as countAnswers, type AnswerCounts } from './index-counts.js';
 import { createTitleOverrides } from './title-overrides.js';
 
 /** Why a title is on the Gaps list: the none-reason, refined by what the stored provider answers hold. */
@@ -108,7 +109,16 @@ export interface GapsReport {
 const LIMIT = 50;
 const MUTED_LIMIT = 200;
 
-export function createGaps({ db, now = () => Date.now() }: { db: Db; now?: () => number }) {
+export function createGaps({
+  db,
+  now = () => Date.now(),
+  answerCounts = async (profileId) => countAnswers(db, profileId),
+}: {
+  db: Db;
+  now?: () => number;
+  /** The published answers of a profile by result (the serving thread passes its cached read). */
+  answerCounts?: (profileId: string) => Promise<Record<string, AnswerCounts>>;
+}) {
   const candidatesOf = db.prepare(
     'SELECT outcome FROM idx_candidates WHERE imdb_id = ? AND type = ? ORDER BY provider_id LIMIT 40',
   );
@@ -128,10 +138,6 @@ export function createGaps({ db, now = () => Date.now() }: { db: Db; now?: () =>
      WHERE m.profile_id = ? ORDER BY m.muted_at DESC LIMIT ?`,
   );
   const overrides = createTitleOverrides(db);
-  const indexTitles = db.prepare(
-    // A title served only as a last resort (language unknown) is still a gap: no trailer in a language anyone vouches for.
-    "SELECT COUNT(*) AS titles, COALESCE(SUM(trailers = 0 OR result = 'language-unknown'), 0) AS bare FROM idx_answers WHERE profile_id = ?",
-  );
 
   function summaryOf(
     imdbId: string,
@@ -158,7 +164,16 @@ export function createGaps({ db, now = () => Date.now() }: { db: Db; now?: () =>
   }
 
   return {
-    report(profileId: string, days: number, lastResort = false): GapsReport {
+    /**
+     * `yieldIfDue()` is awaited between titles: each one reads its stored provider answers, which is a cold-cache disk read
+     * per title (the serving thread passes its slice scheduler).
+     */
+    async report(
+      profileId: string,
+      days: number,
+      lastResort = false,
+      yieldIfDue: () => Promise<void> = async () => {},
+    ): Promise<GapsReport> {
       type Row = Omit<GapItem, 'kind' | 'candidates' | 'asked' | 'allowUnknown' | 'unknownFile'> & {
         n: number;
       };
@@ -175,15 +190,29 @@ export function createGaps({ db, now = () => Date.now() }: { db: Db; now?: () =>
           unknownFile,
         };
       };
-      const items = (asked.all(profileId, now() - days * 86400_000, LIMIT) as unknown as Row[]).map(toItem);
-      const muted = (mutedRows.all(profileId, MUTED_LIMIT) as unknown as Row[]).map(toItem);
+      const items: GapItem[] = [];
+      for (const row of asked.all(profileId, now() - days * 86400_000, LIMIT) as unknown as Row[]) {
+        items.push(toItem(row));
+        await yieldIfDue();
+      }
+      const muted: GapItem[] = [];
+      for (const row of mutedRows.all(profileId, MUTED_LIMIT) as unknown as Row[]) {
+        muted.push(toItem(row));
+        await yieldIfDue();
+      }
       const counts: Partial<Record<GapKind, number>> = {};
       for (const i of items) counts[i.kind] = (counts[i.kind] ?? 0) + 1;
-      const idx = indexTitles.get(profileId) as { titles: number; bare: number };
+      // A title served only as a last resort (language unknown) is still a gap: no trailer in a language anyone vouches for.
+      const byResult = Object.entries(await answerCounts(profileId));
+      const titles = byResult.reduce((n, [, c]) => n + c.n, 0);
+      const bare = byResult.reduce(
+        (n, [result, c]) => n + (result === 'language-unknown' ? c.n : c.n - c.withTrailers),
+        0,
+      );
       return {
         profileId,
         lastResort,
-        index: { titles: Number(idx.titles), withoutTrailer: Number(idx.bare) },
+        index: { titles, withoutTrailer: bare },
         items,
         counts,
         muted,

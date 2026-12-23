@@ -207,7 +207,7 @@ describe('API body validation', () => {
       payload: '{"name":',
     });
     expect(res.statusCode).toBe(400);
-    world.services.history.list = () => {
+    world.services.history.listSliced = async () => {
       throw new Error('secret internals /home/x');
     };
     const boom = await world.app.inject('/api/requests');

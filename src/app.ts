@@ -68,6 +68,8 @@ export function buildApp(
     sleep?: (ms: number) => Promise<void>;
     /** Directory of the built web UI; defaults to `web/dist` next to `src`/`dist`. */
     webRoot?: string;
+    /** Fills the slow UI caches (provider health, index counts) right after start, so the first visit does not pay for cold pages. */
+    warmCaches?: boolean;
   } = {},
 ): App {
   const app = Fastify({
@@ -146,7 +148,7 @@ export function buildApp(
     ? registerAuth(app, { env, db: services.db, oidc: options.oidc, sleep: options.sleep })
     : undefined;
   registerAddonRoutes(app, services);
-  if (auth) registerApi(app, services, auth);
+  if (auth) registerApi(app, services, auth, { warmCaches: options.warmCaches });
   else app.log.info('UI disabled: only addon routes are served');
 
   const webRoot = options.webRoot ?? fileURLToPath(new URL('../web/dist/', import.meta.url));

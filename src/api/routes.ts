@@ -6,7 +6,10 @@ import { describeItem } from '../addon/output.js';
 import { createIndexReader } from '../indexer/store.js';
 import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
+import { createSlicedCache, sliceScheduler } from '../sliced.js';
+import { createAnswerCountsCache } from '../index-counts.js';
 import { createGaps } from '../gaps.js';
+import type { ProviderRunSummary } from '../history/types.js';
 import type { Candidate } from '../providers/types.js';
 import { candidateKey } from '../selection/curation.js';
 import {
@@ -83,6 +86,7 @@ export function registerApi(
   app: FastifyInstance,
   services: Services,
   authInfo: { mode: 'oidc' | 'password' | 'proxy' | 'none'; logoutUrl: string },
+  options: { warmCaches?: boolean } = {},
 ): void {
   const { profiles, history, resolver, overrides, registry, env } = services;
   const manifestUrl = (id: string) => `${env.PUBLIC_URL.replace(/\/+$/, '')}/p/${id}/manifest.json`;
@@ -145,24 +149,35 @@ export function registerApi(
     return reply.code(500).send({ error: 'internal error' });
   });
 
-  /** Latest status and error per provider, from the newest requests. */
-  function providerHealth() {
-    const seen = new Map<string, { status: string; error?: string; at: number; durationMs: number }>();
-    const { items } = history.list({ limit: 100 });
-    for (const request of items) {
-      for (const p of request.providers) {
-        if (!seen.has(p.providerId) && p.status !== 'skipped') {
-          seen.set(p.providerId, {
-            status: p.status,
-            error: p.error,
-            at: request.ts,
-            durationMs: p.durationMs,
-          });
+  /**
+   * Latest status and error per provider, from the newest requests. Kept for 30 s and read in slices: it parses the wide
+   * `providers` column of 100 history rows, and Home and Settings both ask on every load.
+   */
+  type Health = { status: string; error?: string; at: number; durationMs: number };
+  const providerHealthCache = createSlicedCache({
+    ttlMs: 30_000,
+    compute: async (yieldIfDue) => {
+      const seen = new Map<string, Health>();
+      const ids = services.db
+        .prepare('SELECT id, ts FROM requests WHERE queued = 0 ORDER BY ts DESC LIMIT 100')
+        .all() as { id: string; ts: number }[];
+      const providersOf = services.db.prepare('SELECT providers FROM requests WHERE id = ?');
+      for (const { id, ts } of ids) {
+        const row = providersOf.get(id) as { providers: string } | undefined;
+        for (const p of row ? (JSON.parse(row.providers) as ProviderRunSummary[]) : []) {
+          if (!seen.has(p.providerId) && p.status !== 'skipped')
+            seen.set(p.providerId, { status: p.status, error: p.error, at: ts, durationMs: p.durationMs });
         }
+        await yieldIfDue();
       }
-    }
-    return seen;
-  }
+      return seen;
+    },
+  });
+  const providerHealth = () => providerHealthCache.get();
+  const addonStatsCache = createSlicedCache({
+    ttlMs: 10 * 60_000,
+    compute: (yieldIfDue) => addonStats(services.db, Date.now(), yieldIfDue),
+  });
 
   /** Coverage of language tags from the provider registry (`?tags=de-DE,pt-BR`, at most 100), for the pickers and hints. */
   app.get<{ Querystring: { tags?: string | string[] } }>('/api/language-coverage', async (req, reply) => {
@@ -199,7 +214,7 @@ export function registerApi(
         .code(400)
         .send({ error: 'validation', issues: [{ path: 'range', message: 'must be 24h or 7d' }] });
     }
-    const health = providerHealth();
+    const health = await providerHealth();
     const online = registry.info.filter((p) => p.available && !discovery.has(p.id));
     const status = (id: string) => {
       const last = health.get(id)?.status;
@@ -235,29 +250,49 @@ export function registerApi(
     });
   });
 
-  /** What the index holds: titles, published answers by result, stored provider answers. */
-  function indexCounts() {
-    const n = (sql: string) => Number((services.db.prepare(sql).get() as { n: number }).n);
-    const byResult = Object.fromEntries(
-      (
-        services.db.prepare('SELECT result, COUNT(*) AS n FROM idx_answers GROUP BY result').all() as {
-          result: string;
-          n: number;
-        }[]
-      ).map((r) => [r.result, Number(r.n)]),
-    );
-    return {
-      titles: n('SELECT COUNT(*) AS n FROM idx_titles'),
-      answers: n('SELECT COUNT(*) AS n FROM idx_answers'),
-      withTrailers: n('SELECT COUNT(*) AS n FROM idx_answers WHERE trailers > 0'),
-      // A core provider failed or answered partly (the URLs expire early) ...
-      provisional: n('SELECT COUNT(*) AS n FROM idx_answers WHERE provisional = 1'),
-      // ... versus an optional source that did not answer (the answer is final).
-      optionalSkipped: n('SELECT COUNT(*) AS n FROM idx_answers WHERE optional_skipped > 0'),
-      candidates: n('SELECT COUNT(*) AS n FROM idx_candidates'),
-      byResult,
-      dropped: services.index?.notes.dropped() ?? 0,
-    };
+  /**
+   * What the index holds: titles, published answers by result, stored provider answers. Read in small steps over narrow
+   * covering indexes (see `index-counts.ts`) and kept for a minute: Insights is opened far less often than the index changes.
+   */
+  const answerCounts = createAnswerCountsCache(services.db);
+  const indexCountsCache = createSlicedCache({
+    ttlMs: 60_000,
+    compute: async (yieldIfDue) => {
+      const byResult: Record<string, number> = {};
+      const total = { n: 0, withTrailers: 0, provisional: 0, optionalSkipped: 0 };
+      for (const { id } of profiles.list()) {
+        for (const [result, c] of Object.entries(await answerCounts.get(id))) {
+          byResult[result] = (byResult[result] ?? 0) + c.n;
+          total.n += c.n;
+          total.withTrailers += c.withTrailers;
+          total.provisional += c.provisional;
+          total.optionalSkipped += c.optionalSkipped;
+        }
+        await yieldIfDue();
+      }
+      const titles = Number(
+        (services.db.prepare('SELECT COUNT(*) AS n FROM idx_titles').get() as { n: number }).n,
+      );
+      await yieldIfDue();
+      return {
+        titles,
+        answers: total.n,
+        withTrailers: total.withTrailers,
+        provisional: total.provisional,
+        optionalSkipped: total.optionalSkipped,
+        // Counted by the indexer thread (it owns the writes; a count walks the 98 MB table): null until its first report.
+        candidates: services.index?.stats()?.candidates ?? null,
+        byResult,
+      };
+    },
+  });
+  // After a restart the first visit would pay for cold pages: fill the slow caches now, in slices, before anyone asks.
+  if (options.warmCaches)
+    setImmediate(() => {
+      for (const cache of [providerHealthCache, indexCountsCache]) cache.get().catch(() => undefined);
+    });
+  async function indexCounts() {
+    return { ...(await indexCountsCache.get()), dropped: services.index?.notes.dropped() ?? 0 };
   }
 
   /**
@@ -333,21 +368,25 @@ export function registerApi(
           .sort((a, b) => b.used - a.used),
         hosts: upstreamDays.find((d) => d.day === today)?.hosts ?? [],
       },
-      index: { ...indexCounts(), ready: readiness(hours) },
+      index: { ...(await indexCounts()), ready: readiness(hours) },
       aiometadata,
       alerts: { counts: alerts.counts(), last: alerts.last(15), transports: alerts.transports() },
       newTrailers: services.trailerEvents.recent(30),
     });
   });
 
-  /** Index counts and the newest trailers of a profile, kept for a minute: Home polls every 30 s and the scan grows with the index. */
-  const homeCache = new Map<string, { at: number; value: ReturnType<typeof computeHomeIndex> }>();
+  /** Index counts and the newest trailers of a profile, kept for a minute and read in slices: Home polls every 30 s and the scan grows with the index. */
+  const homeCaches = new Map<
+    string,
+    ReturnType<typeof createSlicedCache<Awaited<ReturnType<typeof computeHomeIndex>>>>
+  >();
   function homeIndex(profileId: string) {
-    const hit = homeCache.get(profileId);
-    if (hit && Date.now() - hit.at < 60_000) return hit.value;
-    const value = computeHomeIndex(profileId);
-    homeCache.set(profileId, { at: Date.now(), value });
-    return value;
+    let cache = homeCaches.get(profileId);
+    if (!cache) {
+      cache = createSlicedCache({ ttlMs: 60_000, compute: (y) => computeHomeIndex(profileId, y) });
+      homeCaches.set(profileId, cache);
+    }
+    return cache.get();
   }
   /** `container` of a stream URL: own `/hls/<token>.m3u8` is HLS; for `/play/<token>` the stored candidate says. */
   function containerOf(url: string, imdbId: string, type: string): 'hls' | 'mp4' | 'webm' | undefined {
@@ -373,43 +412,37 @@ export function registerApi(
     }
     return undefined;
   }
-  function computeHomeIndex(profileId: string) {
+  async function computeHomeIndex(profileId: string, yieldIfDue: () => Promise<void>) {
     const { db } = services;
-    const byResult = Object.fromEntries(
-      (
-        db
-          .prepare(
-            'SELECT result, COUNT(*) AS n, SUM(trailers > 0) AS withTrailers FROM idx_answers WHERE profile_id = ? GROUP BY result',
-          )
-          .all(profileId) as { result: string; n: number; withTrailers: number }[]
-      ).map((r) => [r.result, { n: Number(r.n), withTrailers: Number(r.withTrailers) }]),
-    );
+    const byResult = await answerCounts.get(profileId);
     const stream = db.prepare(
       'SELECT body FROM idx_answers WHERE profile_id = ? AND imdb_id = ? AND type = ?',
     );
     const seen = new Set<string>();
-    const newTrailers = services.trailerEvents
+    const events = services.trailerEvents
       .recent(60)
       .filter((e) => !seen.has(`${e.imdbId}/${e.type}`) && seen.add(`${e.imdbId}/${e.type}`))
-      .slice(0, 8)
-      .map((e) => {
-        const row = stream.get(profileId, e.imdbId, e.type) as { body: string } | undefined;
-        const first = row
-          ? (JSON.parse(row.body) as { items?: { title: string; url: string }[] }).items?.[0]
-          : undefined;
-        const container = first?.url ? containerOf(first.url, e.imdbId, e.type) : undefined;
-        return {
-          ts: e.ts,
-          imdbId: e.imdbId,
-          type: e.type,
-          ...(e.title ? { title: e.title } : {}),
-          kind: e.kind,
-          ...(e.provider ? { provider: e.provider } : {}),
-          ...(first?.url
-            ? { stream: { title: first.title, url: first.url, ...(container ? { container } : {}) } }
-            : {}),
-        };
+      .slice(0, 8);
+    const newTrailers = [];
+    for (const e of events) {
+      const row = stream.get(profileId, e.imdbId, e.type) as { body: string } | undefined;
+      const first = row
+        ? (JSON.parse(row.body) as { items?: { title: string; url: string }[] }).items?.[0]
+        : undefined;
+      const container = first?.url ? containerOf(first.url, e.imdbId, e.type) : undefined;
+      newTrailers.push({
+        ts: e.ts,
+        imdbId: e.imdbId,
+        type: e.type,
+        ...(e.title ? { title: e.title } : {}),
+        kind: e.kind,
+        ...(e.provider ? { provider: e.provider } : {}),
+        ...(first?.url
+          ? { stream: { title: first.title, url: first.url, ...(container ? { container } : {}) } }
+          : {}),
       });
+      await yieldIfDue();
+    }
     return {
       index: {
         titles: Number((db.prepare('SELECT COUNT(*) AS n FROM idx_titles').get() as { n: number }).n),
@@ -433,7 +466,7 @@ export function registerApi(
     if (!profile) return reply.code(404).send({ error: wanted ? 'unknown profile' : 'no profile' });
     const { db, insights } = services;
     services.metrics.flush();
-    const { index, newTrailers } = homeIndex(profile.id);
+    const { index, newTrailers } = await homeIndex(profile.id);
     const traffic = insights.aiometadata(24);
     // Twenty-four hourly slots, hours without traffic as zero (the sparkline keeps its time axis).
     const answersOf = new Map(traffic.hours.map((h) => [h.hour, h.answers]));
@@ -446,7 +479,7 @@ export function registerApi(
     const asked = (
       db
         .prepare(
-          "SELECT imdb_id AS imdbId, type, COUNT(*) AS n FROM requests WHERE ts >= ? AND queued = 0 AND profile_id = ? AND result != 'preferred' GROUP BY imdb_id, type ORDER BY n DESC LIMIT 50",
+          "SELECT imdb_id AS imdbId, type, COUNT(*) AS n FROM requests INDEXED BY requests_stats WHERE ts >= ? AND queued = 0 AND profile_id = ? AND result != 'preferred' GROUP BY imdb_id, type ORDER BY n DESC LIMIT 50",
         )
         .all(Date.now() - 24 * 3600_000, profile.id) as { imdbId: string; type: string; n: number }[]
     ).map((r) => ({ imdbId: r.imdbId, type: r.type, n: Number(r.n) }));
@@ -469,10 +502,10 @@ export function registerApi(
   app.post('/api/alerts/test', async () => redactDeep({ alert: await services.alerts.sendTest() }));
 
   /** Per-addon results of the generic addon provider, last 7 days. */
-  app.get('/api/addon-stats', async () => ({ addons: addonStats(services.db) }));
+  app.get('/api/addon-stats', async () => ({ addons: await addonStatsCache.get() }));
 
   app.get('/api/providers', async () => {
-    const health = providerHealth();
+    const health = await providerHealth();
     return {
       providers: registry.info
         .filter((p) => !discovery.has(p.id))
@@ -572,14 +605,17 @@ export function registerApi(
     Querystring: { result?: string; provider?: string; limit?: string; offset?: string; queued?: string };
   }>('/api/requests', async (req) => {
     const { result, provider } = req.query;
-    const { items, total } = history.list({
-      result: result && /^[a-z-]{1,20}$/.test(result) ? result : undefined,
-      provider: provider && /^[a-z0-9-]{1,40}$/.test(provider) ? provider : undefined,
-      // lookups of a warm run are kept apart: ?queued=1 lists them
-      queued: req.query.queued === '1',
-      limit: Math.min(Math.max(Number(req.query.limit) || 50, 1), 200),
-      offset: Math.max(Number(req.query.offset) || 0, 0),
-    });
+    const { items, total } = await history.listSliced(
+      {
+        result: result && /^[a-z-]{1,20}$/.test(result) ? result : undefined,
+        provider: provider && /^[a-z0-9-]{1,40}$/.test(provider) ? provider : undefined,
+        // lookups of a warm run are kept apart: ?queued=1 lists them
+        queued: req.query.queued === '1',
+        limit: Math.min(Math.max(Number(req.query.limit) || 50, 1), 200),
+        offset: Math.max(Number(req.query.offset) || 0, 0),
+      },
+      sliceScheduler(),
+    );
     return redactDeep({ items, total });
   });
 
@@ -644,7 +680,7 @@ export function registerApi(
   });
 
   // ---- Gaps: the most-asked titles without a trailer, and the per-profile mute list ----
-  const gapsRead = createGaps({ db: services.readDb });
+  const gapsRead = createGaps({ db: services.readDb, answerCounts: (id) => answerCounts.get(id) });
   const gapsWrite = createGaps({ db: services.db });
   const mutedParams = z
     .object({
@@ -667,7 +703,12 @@ export function registerApi(
     return redactDeep({
       range: range.data,
       profileName: profiles.get(profileId)!.name,
-      ...gapsRead.report(profileId, days, profiles.get(profileId)!.settings.unknownLanguageLastResort),
+      ...(await gapsRead.report(
+        profileId,
+        days,
+        profiles.get(profileId)!.settings.unknownLanguageLastResort,
+        sliceScheduler(),
+      )),
     });
   });
 
