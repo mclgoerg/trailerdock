@@ -266,6 +266,14 @@ describe('profile avatars', () => {
     expect(initials('')).toBe('?');
     expect(initials('a')).toBe('A');
   });
+
+  it('keeps letters and digits only in initials', () => {
+    expect(initials('Dev (auth disabled)')).toBe('DA');
+    expect(initials('(Dev)')).toBe('DE');
+    expect(initials('Zoë Ünal')).toBe('ZÜ');
+    expect(initials('Room 2')).toBe('R2');
+    expect(initials('()')).toBe('?');
+  });
 });
 
 describe('media helpers', () => {

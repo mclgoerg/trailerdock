@@ -1,7 +1,7 @@
 import type { IndexedRun } from '../answer.js';
 import type { Registry } from '../providers/index.js';
 import type { Candidate, MediaType } from '../providers/types.js';
-import { wantedLanguages, type ProviderOutcome } from '../resolve.js';
+import { unsupportedNote, wantedLanguages, type ProviderOutcome } from '../resolve.js';
 import type { Settings } from '../settings/schema.js';
 import { languageKey, type CandidateRow } from './store.js';
 
@@ -59,7 +59,7 @@ export function runsFor(
     const meta = { id: provider.id, label: provider.label, kind: provider.kind };
     const supported = wanted.filter((l) => provider.supports(l, type));
     if (!supported.length) {
-      runs.push({ provider: meta, skipped: `no wanted language supported (${wanted.join(', ')})` });
+      runs.push({ provider: meta, skipped: unsupportedNote(provider, wanted, type) });
       continue;
     }
     const key = languageKey(supported);

@@ -38,6 +38,7 @@ describe('public route allowlist', () => {
       ['GET', '/'],
       ['GET', '/api/settings'],
       ['GET', '/api/profiles'],
+      ['GET', '/api/answers/movie/tt0000001'],
       ['GET', '/assets/index.js'],
       ['POST', '/auth/logout'],
       ['GET', '/auth/logout'],

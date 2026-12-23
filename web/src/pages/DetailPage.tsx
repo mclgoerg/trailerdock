@@ -2,15 +2,20 @@ import { useEffect, useState } from 'react';
 import { api, type ApiError } from '../lib/api';
 import {
   absoluteTime,
+  NONE_REASON_LABEL,
+  odinName,
   qualityLabel,
   relativeTime,
+  seasonsText,
+  seasonStrip,
   sourceLine,
   tracksSummary,
   whySentence,
+  type AnswerItem,
 } from '../lib/format';
 import { languageName } from '../lib/lang';
 import { backdropUrl, langBadge, logoUrl, providerName } from '../lib/media';
-import type { RequestRecord } from '../lib/types';
+import type { RequestRecord, ServedAnswer } from '../lib/types';
 import { Fold } from '../components/Fold';
 import { LogViewer } from '../components/LogViewer';
 import { Icon, ResultStatus } from '../components/Icon';
@@ -64,37 +69,241 @@ function specFor(record: RequestRecord, s: Selected): PlaySpec {
   };
 }
 
-/** A delivered trailer: title, language and quality. Source, evidence and format are in Details. */
-function Tile({ record, s, numbered }: { record: RequestRecord; s: Selected; numbered: boolean }) {
+/** One trailer of the answer on show, whether it was delivered at request time or is served now. */
+interface Shown {
+  n: number;
+  /** The stream name Odin lists. */
+  name: string;
+  /** The source's own title for the trailer. */
+  info: string;
+  thumb?: string;
+  /** Language code for the badge (`DE`). */
+  badge: string;
+  height?: number;
+  season?: number;
+  source: string;
+  preferred: boolean;
+  spec: PlaySpec;
+}
+
+const preferredBase = (record: RequestRecord) =>
+  record.settings.preferredLanguage.split('-')[0]!.toLowerCase();
+
+const seasonOf = (name: string): number | undefined => {
+  const season = /^S(\d+) · /.exec(name)?.[1];
+  return season ? Number(season) : undefined;
+};
+
+function shownFromDelivered(record: RequestRecord): Shown[] {
+  return selectedOf(record).map((s) => {
+    const c = s.candidate;
+    return {
+      n: s.n,
+      name: s.output.title,
+      info: c.title ?? '',
+      thumb: s.output.thumbnail ?? c.thumbnail ?? backdropUrl(record.imdbId),
+      badge: langBadge(s.decision.language),
+      height: s.decision.height,
+      season: seasonOf(s.output.title),
+      source: c.sourceLabel ?? providerName(c.providerId),
+      preferred: s.decision.language.split('-')[0]!.toLowerCase() === preferredBase(record),
+      spec: specFor(record, s),
+    };
+  });
+}
+
+function shownFromServed(record: RequestRecord, served: ServedAnswer): Shown[] {
+  const name = record.title ?? record.imdbId;
+  return served.items.map((item) => {
+    const language = (item.language ?? '').toLowerCase();
+    const source = item.source ?? '';
+    return {
+      n: item.n,
+      name: item.title,
+      info: item.description?.split(' · ')[0] ?? '',
+      thumb: item.thumbnail ?? backdropUrl(record.imdbId),
+      badge: item.language ?? '',
+      height: item.height,
+      season: item.season,
+      source,
+      // Judged by the stored answer, not by the settings the old request ran with.
+      preferred: !item.fallback,
+      spec: {
+        title: `${name} · ${item.title}`,
+        url: item.url,
+        container: item.container,
+        summary: `${item.height ? `${item.height}p · ` : ''}${source}${item.container === 'mp4' ? ' · MP4' : ''}`,
+        facts: [
+          { label: 'Provider', value: source },
+          { label: 'Language', value: language ? languageName(language) : 'unknown' },
+          { label: 'Answer', value: `served now · #${item.n}` },
+          ...(item.height ? [{ label: 'Quality', value: qualityLabel(item.height) }] : []),
+        ],
+      },
+    };
+  });
+}
+
+/** A trailer: stream name, source title, language and quality badges. */
+function Tile({ record, s, numbered }: { record: RequestRecord; s: Shown; numbered: boolean }) {
   const play = usePlayer();
   const [broken, setBroken] = useState(false);
-  const c = s.candidate;
-  const img = s.output.thumbnail ?? c.thumbnail ?? backdropUrl(record.imdbId);
   return (
-    <article className="tile" data-provider={c.providerId}>
+    <article className="tile">
       <button
         className={`thumb cover${broken ? ' empty' : ''}`}
         aria-label={`Play trailer #${s.n}`}
-        onClick={() => play(specFor(record, s))}
+        onClick={() => play(s.spec)}
       >
         {!broken && (
-          <img src={img} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+          <img
+            src={s.thumb ?? backdropUrl(record.imdbId)}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setBroken(true)}
+          />
         )}
         {numbered && <span className="number">#{s.n}</span>}
         <span className="tags">
-          <b>{langBadge(s.decision.language)}</b>
-          {s.decision.height && <b>{s.decision.height}p</b>}
+          <b>{s.badge}</b>
+          {s.height && <b>{s.height}p</b>}
         </span>
         <span className="disc">
           <Icon name="play" fill />
         </span>
       </button>
-      <h3>{c.title ?? s.output.title}</h3>
-      <p className="info">
-        {languageName(s.decision.language)}
-        {s.decision.height ? ` · ${qualityLabel(s.decision.height)}` : ''}
-      </p>
+      <h3>{s.name}</h3>
+      {s.info && <p className="info">{s.info}</p>}
     </article>
+  );
+}
+
+/** Seasons 1 to N with the language of their trailer; a season without one is marked empty. */
+function SeasonStrip({ shown }: { shown: Shown[] }) {
+  const strip = seasonStrip(shown.map((s) => ({ season: s.season, language: s.badge })));
+  if (!strip.length) return null;
+  return (
+    <ul className="seasons" aria-label="Trailer language per season">
+      {strip.map(({ season, language }) => {
+        const item = shown.find((s) => s.season === season);
+        return (
+          <li key={season} className={language ? '' : 'empty'}>
+            S{season}{' '}
+            {language ? <b className={item?.preferred ? 'pref' : 'fill'}>{language}</b> : <i>none</i>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/** Episode pages ("folge 10") may be previews that spoil the season. */
+const EPISODE_TITLE = /\b(?:folge|episode|épisode|episodio|aflevering)\s*\d+/i;
+
+/** The names as Odin lists them (cut at about 28 characters), the order it plays and what to watch for. */
+function OdinList({ record, shown }: { record: RequestRecord; shown: Shown[] }) {
+  const cut = shown.filter((s) => s.name.length > 28).length;
+  const first = shown[0];
+  const episodeSeasons = shown.filter((s) => s.season !== undefined && EPISODE_TITLE.test(s.info));
+  return (
+    <section>
+      <div className="head">
+        <h2>As Odin shows it</h2>
+      </div>
+      <div className="d-odin">
+        <div className="d-odin-list" role="list" aria-label="Stream names as Odin lists them">
+          <small>Trailers · {record.title ?? record.imdbId}</small>
+          {shown.map((s, i) => (
+            <div key={s.n} role="listitem" title={s.name}>
+              <i>{i + 1}</i>
+              {odinName(s.name)}
+            </div>
+          ))}
+        </div>
+        <ul className="d-odin-notes">
+          {first && (
+            <li>
+              <b>
+                Odin plays #{first.n} first
+                {first.season !== undefined ? `: S${first.season}` : ''} in{' '}
+                {languageName(first.badge.toLowerCase())}.
+              </b>
+            </li>
+          )}
+          {cut > 0 && (
+            <li>
+              <b>Names are cut after about 28 characters.</b>
+              <small>
+                {cut} of {shown.length} {cut === 1 ? 'is' : 'are'} longer, so the source name may be cut off.
+              </small>
+            </li>
+          )}
+          {episodeSeasons.length > 0 && (
+            <li className="warn">
+              <b>
+                {capitalize(seasonsText(episodeSeasons.map((s) => s.season!)))}{' '}
+                {new Set(episodeSeasons.map((s) => s.season)).size === 1 ? 'comes' : 'come'} from episode
+                pages ("
+                {EPISODE_TITLE.exec(episodeSeasons[0]!.info)![0]}").
+              </b>
+              <small>These may be episode previews rather than season trailers.</small>
+            </li>
+          )}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/** Per provider what it said for this request; sources with the same note are listed together. */
+function SourcesSaid({ record, atRequest }: { record: RequestRecord; atRequest: boolean }) {
+  const rows: { names: string[]; note: string; status: string; ids: string[] }[] = [];
+  for (const p of record.providers) {
+    if (p.kind !== 'direct') continue;
+    const note =
+      p.error ??
+      (p.notes.length
+        ? p.notes.join(' · ')
+        : p.status === 'ok'
+          ? `${p.count} candidate${p.count === 1 ? '' : 's'}`
+          : 'Nothing found');
+    const text = capitalize(note);
+    const same =
+      p.status === 'skipped' ? rows.find((r) => r.status === 'skipped' && r.note === text) : undefined;
+    if (same) {
+      same.names.push(providerName(p.providerId));
+      same.ids.push(p.providerId);
+    } else
+      rows.push({ names: [providerName(p.providerId)], note: text, status: p.status, ids: [p.providerId] });
+  }
+  const kind = record.type === 'series' ? 'show' : 'movie';
+  return (
+    <section className="sources-said">
+      <h2>{atRequest ? `At the request, ${relativeTime(record.ts)}` : 'What each source said'}</h2>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.ids.join()} className={r.status === 'failed' || r.status === 'timeout' ? 'bad' : ''}>
+            <Icon name="miss" />
+            <div>
+              <b>{r.names.join(', ')}</b>
+              <small>{r.note}</small>
+            </div>
+            {r.ids.includes('apple-tv') && (
+              <Link
+                className="btn"
+                to={`/settings?override=${record.imdbId}&kind=${kind}#overrides`}
+                title="Opens the Apple ID override with this title filled in"
+              >
+                Set Apple id
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -220,6 +429,8 @@ export function DetailPage({ id }: { id: string }) {
   const play = usePlayer();
   const toast = useToast();
   const [record, setRecord] = useState<RequestRecord>();
+  const [served, setServed] = useState<ServedAnswer>();
+  const [view, setView] = useState<'served' | 'delivered'>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [logoBroken, setLogoBroken] = useState(false);
@@ -227,15 +438,25 @@ export function DetailPage({ id }: { id: string }) {
 
   useEffect(() => {
     setRecord(undefined);
+    setServed(undefined);
+    setView(undefined);
     setError(undefined);
     setLogoBroken(false);
     setHeroBroken(false);
     let live = true;
-    api.request(id).then(
-      (r) => live && setRecord(r),
-      (e: ApiError) =>
-        live && setError(e.status === 404 ? 'This request is no longer in the history.' : e.message),
-    );
+    api
+      .request(id)
+      .then(async (r) => {
+        // What the index serves now; a failure only means the switch is not offered.
+        const now = await api.answer(r.type, r.imdbId, r.profileId).catch(() => undefined);
+        if (live) {
+          setServed(now);
+          setRecord(r);
+        }
+      })
+      .catch((e: ApiError) => {
+        if (live) setError(e.status === 404 ? 'This request is no longer in the history.' : e.message);
+      });
     return () => {
       live = false;
     };
@@ -262,9 +483,21 @@ export function DetailPage({ id }: { id: string }) {
   if (!record) return <div className="shell page muted">Loading…</div>;
 
   const delivered = selectedOf(record);
-  const first = delivered[0];
+  const deliveredShown = shownFromDelivered(record);
+  const servedShown = served ? shownFromServed(record, served) : [];
+  // Both are offered only when they differ; then what is served now is the default (the history may be outdated).
+  const differs =
+    !!served && deliveredShown.map((s) => s.name).join('\n') !== servedShown.map((s) => s.name).join('\n');
+  const showing = differs ? (view ?? 'served') : 'delivered';
+  const shown = showing === 'served' ? servedShown : deliveredShown;
+  const result = showing === 'served' && served ? served.result : record.result;
+  const when = showing === 'served' && served ? served.builtAt : record.ts;
+  const first = shown[0];
   const output = JSON.stringify({ trailerStreams: record.output.trailerStreams }, null, 2);
   const name = record.title ?? record.imdbId;
+  // What the sentence is judged by: the profile's settings now for what is served now, else the request's own.
+  const cfg = showing === 'served' && served ? served.settings : record.settings;
+  const wanted = languageName(cfg.preferredLanguage.split('-')[0]!);
 
   async function rerun() {
     setBusy(true);
@@ -276,6 +509,53 @@ export function DetailPage({ id }: { id: string }) {
       setBusy(false);
     }
   }
+
+  /** The existing lookup (it asks the sources, like a request would), then the new record is shown. */
+  async function lookUp() {
+    setBusy(true);
+    try {
+      navigate(`/history/${(await api.resolve(record!.imdbId, record!.type, record!.profileId)).id}`);
+    } catch (e) {
+      toast((e as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const items: AnswerItem[] = shown.map((s) => ({
+    language: languageName(s.badge.toLowerCase()),
+    preferred: s.preferred,
+    season: s.season,
+    provider: s.source,
+  }));
+  const firstDelivered = delivered[0];
+  const sentence = whySentence({
+    result,
+    wanted,
+    chosen:
+      showing === 'delivered' && firstDelivered
+        ? {
+            language: languageName(firstDelivered.decision.language.split('-')[0]!),
+            provider:
+              firstDelivered.candidate.sourceLabel ?? providerName(firstDelivered.candidate.providerId),
+            evidence: firstDelivered.candidate.audio.find((a) => !a.isAudioDescription)?.evidence,
+            height: firstDelivered.decision.height,
+          }
+        : first && {
+            language: languageName(first.badge.toLowerCase()),
+            provider: first.source,
+            height: first.height,
+          },
+    items,
+    latestSeasonFirst: cfg.latestSeasonFirst,
+    failedProvider: (() => {
+      const failed = record.providers.find(
+        (p) => p.kind === 'direct' && (p.status === 'failed' || p.status === 'timeout'),
+      );
+      return failed ? providerName(failed.providerId) : undefined;
+    })(),
+    fallbackEnabled: cfg.fallbackEnabled,
+  });
 
   return (
     <>
@@ -292,6 +572,16 @@ export function DetailPage({ id }: { id: string }) {
           <Link to="/history" className="back">
             <Icon name="back" /> History
           </Link>
+          {differs && (
+            <div className="viewswitch" role="group" aria-label="Which answer to show">
+              <button aria-pressed={showing === 'served'} onClick={() => setView('served')}>
+                Served now · {servedShown.length}
+              </button>
+              <button aria-pressed={showing === 'delivered'} onClick={() => setView('delivered')}>
+                Delivered {relativeTime(record.ts)} · {deliveredShown.length}
+              </button>
+            </div>
+          )}
           <h1>
             {logoBroken ? (
               name
@@ -305,62 +595,57 @@ export function DetailPage({ id }: { id: string }) {
             )}
           </h1>
           <div className="meta">
-            <ResultStatus result={record.result} />
+            <ResultStatus result={result} />
             {record.year && <span>{record.year}</span>}
             <span>{record.type === 'movie' ? 'Movie' : 'Series'}</span>
-            <span title={absoluteTime(record.ts)}>{relativeTime(record.ts)}</span>
+            <span title={absoluteTime(when)}>{relativeTime(when)}</span>
+            {showing === 'served' && served && !served.current && (
+              <span className="chip warn">Republishing with new settings</span>
+            )}
+            {showing === 'served' && served?.provisional && <span className="chip warn">Provisional</span>}
           </div>
+          {record.type === 'series' && <SeasonStrip shown={shown} />}
           <div className="actions">
-            <button
-              id="mainPlay"
-              className="btn"
-              disabled={!first}
-              onClick={() => first && play(specFor(record, first))}
-            >
-              <Icon name="play" fill /> Play trailer
-            </button>
+            {first ? (
+              <button id="mainPlay" className="btn" onClick={() => play(first.spec)}>
+                <Icon name="play" fill /> Play trailer
+              </button>
+            ) : (
+              <button id="mainPlay" className="btn" disabled={busy} onClick={lookUp}>
+                <Icon name="refresh" /> {busy ? 'Looking up…' : 'Look up again now'}
+              </button>
+            )}
             {first ? (
               <div className="stream">
                 <b>
-                  {languageName(first.decision.language)}
-                  {first.decision.height ? ` · ${first.decision.height}p` : ''}
+                  {languageName(first.badge.toLowerCase())}
+                  {first.height ? ` · ${first.height}p` : ''}
+                  {first.season !== undefined ? ` · S${first.season}` : ''}
                 </b>
-                {first.candidate.sourceLabel ?? providerName(first.candidate.providerId)}
+                {first.source} · Odin starts here
               </div>
             ) : (
               <div className="stream">
-                <b>No trailer delivered</b>
+                <b>No trailer {showing === 'served' ? 'served' : 'delivered'}</b>
+                Asks the sources again, like a request would
               </div>
             )}
           </div>
           <p className="why-line" id="whyLine">
-            {whySentence({
-              result: record.result,
-              wanted: languageName(record.settings.preferredLanguage.split('-')[0]!),
-              chosen: first && {
-                language: languageName(first.decision.language.split('-')[0]!),
-                provider: first.candidate.sourceLabel ?? providerName(first.candidate.providerId),
-                evidence: first.candidate.audio.find((a) => !a.isAudioDescription)?.evidence,
-                height: first.decision.height,
-              },
-              failedProvider: (() => {
-                const failed = record.providers.find(
-                  (p) => p.kind === 'direct' && (p.status === 'failed' || p.status === 'timeout'),
-                );
-                return failed ? providerName(failed.providerId) : undefined;
-              })(),
-              fallbackEnabled: record.settings.fallbackEnabled,
-            })}
+            {!first && served?.reason && NONE_REASON_LABEL[served.reason]
+              ? `${NONE_REASON_LABEL[served.reason]}.`
+              : sentence}
           </p>
         </div>
       </section>
 
       <div className="shell">
-        {delivered.length > 0 && (
+        {shown.length > 0 && (
           <section>
             <div className="head">
               <h2>
-                Delivered trailers <span className="count">{delivered.length}</span>
+                {showing === 'served' ? 'Served now' : 'Delivered trailers'}{' '}
+                <span className="count">{shown.length}</span>
               </h2>
               <div className="arrows detail-arrows">
                 <button
@@ -386,12 +671,15 @@ export function DetailPage({ id }: { id: string }) {
               </div>
             </div>
             <div className="rail detail-rail">
-              {delivered.map((s) => (
-                <Tile key={s.n} record={record} s={s} numbered={delivered.length > 1} />
+              {shown.map((s) => (
+                <Tile key={s.n} record={record} s={s} numbered={shown.length > 1} />
               ))}
             </div>
           </section>
         )}
+
+        {shown.length > 0 && <OdinList record={record} shown={shown} />}
+        {shown.length === 0 && <SourcesSaid record={record} atRequest={delivered.length > 0} />}
 
         <Why record={record} />
 

@@ -256,7 +256,7 @@ export function createInsights({ db, now = () => Date.now() }: InsightsDeps) {
       return (
         db
           .prepare(
-            'SELECT profile_id AS profileId, imdb_id AS imdbId, type, language, title, poster, reason, n, last_ts AS lastTs FROM none_titles WHERE last_ts >= ? ORDER BY n DESC, last_ts DESC LIMIT ?',
+            'SELECT profile_id AS profileId, imdb_id AS imdbId, type, language, title, poster, reason, n, last_ts AS lastTs FROM none_titles WHERE last_ts >= ? AND NOT EXISTS (SELECT 1 FROM muted_titles m WHERE m.profile_id = none_titles.profile_id AND m.imdb_id = none_titles.imdb_id AND m.type = none_titles.type) ORDER BY n DESC, last_ts DESC LIMIT ?',
           )
           .all(now() - days * 86400_000, limit) as unknown as {
           profileId: string;

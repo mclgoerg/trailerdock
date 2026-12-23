@@ -85,6 +85,36 @@ export function itemDescription(item: SelectedItem): string {
     .join(' · ');
 }
 
+/** What a stream name and description say, read back (the index stores only the output items). */
+export interface ItemFacts {
+  season?: number;
+  /** Base language code, upper case as in the name (`DE`). */
+  language?: string;
+  source?: string;
+  height?: number;
+  fallback: boolean;
+}
+
+/** The inverse of `itemTitle` / `itemDescription`: season, language, source and quality of a published stream. */
+export function describeItem(item: { title: string; description?: string }): ItemFacts {
+  const parts = item.title.replace(/ #\d+$/, '').split(' · ');
+  const season = /^S(\d+)$/.exec(parts[0] ?? '')?.[1];
+  // The kind name (`Trailer 3`, `Final Trailer`) sits between the season and the language code.
+  const at = parts.findIndex((p, i) => i > 0 && /^[A-Z]{2,3}$/.test(p));
+  const rest = at < 0 ? [] : parts.slice(at + 1);
+  const quality = rest.findLast((p) => /^\d{3,4}p$/.test(p));
+  const height = quality ?? /(?:^| · )(\d{3,4})p(?: · |$)/.exec(item.description ?? '')?.[1];
+  return {
+    ...(season ? { season: Number(season) } : {}),
+    ...(at >= 0 ? { language: parts[at]! } : {}),
+    ...(rest.filter((p) => p !== quality).length
+      ? { source: rest.filter((p) => p !== quality).join(' · ') }
+      : {}),
+    ...(height ? { height: parseInt(height, 10) } : {}),
+    fallback: /(?:^| · )fallback language$/.test(item.description ?? ''),
+  };
+}
+
 export interface OutputContext {
   publicUrl: string;
   tokens: Tokens;

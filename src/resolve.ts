@@ -218,6 +218,21 @@ export function wantedLanguages(settings: Settings, type?: MediaType): string[] 
   ];
 }
 
+/**
+ * Why a provider has nothing to do for the wanted languages. A source that supports them for the other media type only
+ * (iTunes, moviejones.de and kino.de cover films) says so instead of claiming the language is unsupported.
+ */
+export function unsupportedNote(
+  provider: Pick<TrailerProvider, 'supports'>,
+  wanted: readonly string[],
+  type: MediaType,
+): string {
+  const other: MediaType = type === 'movie' ? 'series' : 'movie';
+  if (wanted.some((l) => provider.supports(l, other)))
+    return type === 'series' ? 'films only: not asked for series' : 'series only: not asked for films';
+  return `no wanted language supported (${wanted.join(', ')})`;
+}
+
 export function createResolver(deps: ResolveDeps) {
   const now = deps.now ?? (() => Date.now());
 
@@ -496,7 +511,7 @@ export function createResolver(deps: ResolveDeps) {
         begun.add(run);
         const supported = languages.filter((l) => run.provider.supports(l, type));
         if (!supported.length) {
-          run.skipped = `no wanted language supported (${languages.join(', ')})`;
+          run.skipped = unsupportedNote(run.provider, languages, type);
           return;
         }
         const block = deps.blocked?.(run.provider.id);
@@ -722,6 +737,8 @@ export function createResolver(deps: ResolveDeps) {
     imdbId: string;
     type: MediaType;
     rerunOf?: string;
+    /** A person's retry of a title that is still without a trailer: not another "ask" for the coverage and gap counts. */
+    quiet?: boolean;
   }): Promise<ResolveResult> {
     const started = now();
     const profile = deps.profiles.get(args.profileId);
@@ -794,22 +811,23 @@ export function createResolver(deps: ResolveDeps) {
       deps.logLine?.(`history write failed: ${(error as Error).message}`);
     }
     for (const line of record.log.split('\n')) deps.logLine?.(line);
-    deps.insights?.answer({
-      ts: started,
-      profileId: profile.id,
-      language: settings.preferredLanguage,
-      type,
-      imdbId,
-      title: record.title,
-      poster: record.poster,
-      result: record.result,
-      miss: false,
-      cache: cacheMarker(state.runs),
-      hasIds: !!(ids.apple || ids.allocine || ids.allocineSeries || ids.mubi),
-      reason: (built.reason || undefined) as never,
-      providers: record.providers,
-      candidates: record.candidates,
-    });
+    if (!(args.quiet && record.result === 'none'))
+      deps.insights?.answer({
+        ts: started,
+        profileId: profile.id,
+        language: settings.preferredLanguage,
+        type,
+        imdbId,
+        title: record.title,
+        poster: record.poster,
+        result: record.result,
+        miss: false,
+        cache: cacheMarker(state.runs),
+        hasIds: !!(ids.apple || ids.allocine || ids.allocineSeries || ids.mubi),
+        reason: (built.reason || undefined) as never,
+        providers: record.providers,
+        candidates: record.candidates,
+      });
     return { record, cacheControl: record.output.cacheControl, profileFound: true };
   }
 
