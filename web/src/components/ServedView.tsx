@@ -1,7 +1,7 @@
 /** The trailers of an answer as the request page and the title page show them: tiles, season strip, hidden list, client view. */
 import { useState } from 'react';
 import { api, type ApiError } from '../lib/api';
-import { clientName, qualityLabel, seasonsText, seasonStrip } from '../lib/format';
+import { clientName, seasonsText, seasonStrip } from '../lib/format';
 import { languageName } from '../lib/lang';
 import { backdropUrl } from '../lib/media';
 import type { OverrideTrailer, ServedAnswer } from '../lib/types';
@@ -42,7 +42,6 @@ export const seasonOf = (name: string): number | undefined => {
 export function shownFromServed(title: { imdbId: string; name: string }, served: ServedAnswer): Shown[] {
   const { name } = title;
   return served.items.map((item) => {
-    const language = (item.language ?? '').toLowerCase();
     const source = item.source ?? '';
     return {
       n: item.n,
@@ -61,13 +60,14 @@ export function shownFromServed(title: { imdbId: string; name: string }, served:
         title: `${name} · ${item.title}`,
         url: item.url,
         container: item.container,
-        summary: `${item.height ? `${item.height}p · ` : ''}${source}${item.container === 'mp4' ? ' · MP4' : ''}`,
-        facts: [
-          { label: 'Provider', value: source },
-          { label: 'Language', value: language ? languageName(language) : 'unknown' },
-          { label: 'Answer', value: `served now · #${item.n}` },
-          ...(item.height ? [{ label: 'Quality', value: qualityLabel(item.height) }] : []),
-        ],
+        summary: `${item.height ? `${item.height}p · ` : ''}${source}`,
+        target: {
+          type: served.type,
+          imdbId: title.imdbId,
+          profileId: served.profileId,
+          name,
+          key: item.key,
+        },
       },
     };
   });
@@ -246,7 +246,7 @@ export function ClientList({
           )}
           {curated && (
             <li>
-              <b>Pins and hides are kept for this title across refreshes.</b>
+              <b>Pins, hides and marks are kept for this title across refreshes.</b>
               <small>
                 Stored per profile. AIOMetadata may show the previous list until its trailer cache expires (24
                 hours by default).

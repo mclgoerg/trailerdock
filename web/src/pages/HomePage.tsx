@@ -5,11 +5,13 @@ import { countOf, groupByTitle, percentOf, sparkHeights, type HomeReport } from 
 import { stripPrivateUse } from '../lib/insights';
 import { languageName } from '../lib/lang';
 import { splitUpcoming, type ReleasesData } from '../lib/library';
+import { findItem } from '../lib/player-list';
+import { onTitleChanged } from '../lib/title-events';
 import { backdropUrl, langBadge, posterUrl, providerName } from '../lib/media';
 import type { DeliveredItem, Stats } from '../lib/types';
 import { Icon, RESULT_META } from '../components/Icon';
 import { UpcomingCard } from '../components/LibraryCards';
-import { usePlayer, type PlaySpec } from '../components/Player';
+import { usePlayer, useToast, type PlaySpec } from '../components/Player';
 import { Link } from '../router';
 
 const REFRESH_MS = 30_000;
@@ -23,17 +25,50 @@ function playSpecFor(item: DeliveredItem): PlaySpec {
     title: `${name} · ${langBadge(item.language)}`,
     url: item.url,
     container: item.container,
-    summary: `${item.height ? `${item.height}p · ` : ''}${providerName(item.providerId)}${item.container === 'mp4' ? ' · MP4' : ''}`,
-    facts: [
-      { label: 'Provider', value: providerName(item.providerId) },
-      { label: 'Language', value: `${languageName(item.language)} · ${item.evidence}` },
-      ...(item.height ? [{ label: 'Delivered', value: qualityLabel(item.height) }] : []),
-    ],
+    summary: [
+      languageName(item.language),
+      providerName(item.providerId),
+      item.height ? qualityLabel(item.height) : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    target: { type: item.type, imdbId: item.imdbId, profileId: item.profileId, name },
   };
 }
 
-function Tile({ item, showProfile }: { item: DeliveredItem; showProfile: boolean }) {
+/**
+ * Home's lists are cached or show what was delivered back then, so a trailer is looked up when it is played: one that was
+ * hidden or marked since does not open again.
+ */
+function usePlayServed(): (spec: PlaySpec) => void {
   const play = usePlayer();
+  const toast = useToast();
+  return useCallback(
+    (spec: PlaySpec) => {
+      const t = spec.target!;
+      void api
+        .answer(t.type, t.imdbId, t.profileId)
+        .catch(() => undefined)
+        .then((served) => {
+          if (!served) return play(spec);
+          const item = served.items[Math.max(0, findItem(served.items, spec))];
+          if (!item) return toast(`No trailer is served for ${t.name} right now`);
+          const same = findItem([item], spec) === 0;
+          play({
+            ...spec,
+            url: item.url,
+            container: item.container,
+            summary: same ? spec.summary : item.title,
+            target: { ...t, key: item.key },
+          });
+        });
+    },
+    [play, toast],
+  );
+}
+
+function Tile({ item, showProfile }: { item: DeliveredItem; showProfile: boolean }) {
+  const play = usePlayServed();
   const [broken, setBroken] = useState(false);
   const name = item.title ?? item.imdbId;
   return (
@@ -74,28 +109,26 @@ function Tile({ item, showProfile }: { item: DeliveredItem; showProfile: boolean
 
 type NewTrailer = HomeReport['newTrailers'][number];
 
-function newSpec(n: NewTrailer): PlaySpec | undefined {
+function newSpec(n: NewTrailer, profileId: string): PlaySpec | undefined {
   if (!n.stream) return undefined;
+  const name = stripPrivateUse(n.title ?? n.imdbId);
   return {
-    title: stripPrivateUse(n.title ?? n.imdbId),
+    title: name,
     url: n.stream.url,
     container: n.stream.container,
     summary: stripPrivateUse(n.stream.title),
-    facts: [
-      { label: 'Stream', value: stripPrivateUse(n.stream.title) },
-      ...(n.provider ? [{ label: 'Found by', value: providerName(n.provider) }] : []),
-    ],
+    target: { type: n.type, imdbId: n.imdbId, profileId, name },
   };
 }
 
 /** Where a title without a playable stream goes: History's lookup, prefilled. */
 const lookupLink = (n: NewTrailer) => `/history?lookup=${n.imdbId}&type=${n.type}`;
 
-function NewTile({ n }: { n: NewTrailer }) {
-  const play = usePlayer();
+function NewTile({ n, profileId }: { n: NewTrailer; profileId: string }) {
+  const play = usePlayServed();
   const [broken, setBroken] = useState(false);
   const name = stripPrivateUse(n.title ?? n.imdbId);
-  const spec = newSpec(n);
+  const spec = newSpec(n, profileId);
   const cover = (
     <>
       {!broken && (
@@ -186,7 +219,7 @@ function Kpis({ home }: { home: HomeReport }) {
 }
 
 export function HomePage() {
-  const play = usePlayer();
+  const play = usePlayServed();
   const [stats, setStats] = useState<Stats>();
   const [home, setHome] = useState<HomeReport>();
   const [releases, setReleases] = useState<ReleasesData>();
@@ -212,7 +245,11 @@ export function HomePage() {
   useEffect(() => {
     void load();
     const t = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(t);
+    const off = onTitleChanged(undefined, () => void load());
+    return () => {
+      window.clearInterval(t);
+      off();
+    };
   }, [load]);
 
   // Hero: the newest trailer the index found. Without one (a fresh index), the latest delivery to AIOMetadata.
@@ -220,7 +257,7 @@ export function HomePage() {
   const coming = splitUpcoming(releases?.upcoming ?? []).featured;
   // A trailer found weeks ago is not news: the hero then falls back to the latest delivery.
   const hero = fresh[0] && Date.now() - fresh[0].ts < HERO_MAX_AGE_MS ? fresh[0] : undefined;
-  const heroSpec = hero && newSpec(hero);
+  const heroSpec = hero && newSpec(hero, home!.profile.id);
   const latest = hero ? undefined : stats?.recent[0];
   const heroId = hero?.imdbId ?? latest?.imdbId;
   const delivered = (stats?.recent ?? []).filter((d) => d.result === 'preferred' && d.imdbId !== heroId);
@@ -340,7 +377,7 @@ export function HomePage() {
             </div>
             <div className="rail" ref={newRail}>
               {fresh.map((n) => (
-                <NewTile key={`${n.imdbId}/${n.type}`} n={n} />
+                <NewTile key={`${n.imdbId}/${n.type}`} n={n} profileId={home!.profile.id} />
               ))}
             </div>
           </section>

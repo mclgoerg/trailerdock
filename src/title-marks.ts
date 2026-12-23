@@ -3,7 +3,8 @@ import type { MediaType } from './providers/types.js';
 
 /**
  * What a person said about single trailers of a title: `use` (take part although a rule dropped it), `wrong-language` and
- * `wrong-title`. Only `use` changes an answer so far; the other two are stored and read for the player's report buttons.
+ * `wrong-title`. Precedence: hide and `wrong-title` win over pin and `use`; a `wrong-language` trailer counts as language
+ * unknown, so only the last resort, a pin or `use` bring it in.
  */
 export const TITLE_MARKS = ['use', 'wrong-language', 'wrong-title'] as const;
 export type TitleMark = (typeof TITLE_MARKS)[number];

@@ -29,6 +29,7 @@ const KINDS: GapKind[] = [
   'no_ids',
   'provider_failed',
   'nothing_found',
+  'removed_by_you',
 ];
 
 export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {

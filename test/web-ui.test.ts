@@ -204,6 +204,7 @@ describe('addon and insights summaries', () => {
       'only_other_languages',
       'only_youtube',
       'provider_failed',
+      'removed_by_you',
     ]);
     for (const label of Object.values(NONE_REASON_LABEL))
       expect(label).not.toMatch(/German|Deutsch|English|French/i);

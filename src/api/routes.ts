@@ -812,6 +812,7 @@ export function registerApi(
       ...(o.pin ? { pin: info(o.pin) } : {}),
       hidden: o.hidden.map(info),
       allowUnknown: o.allowUnknown,
+      ...(o.wrongLanguage ? { wrongLanguage: o.wrongLanguage } : {}),
     };
   }
   const storedCandidates = (imdbId: string, type: 'movie' | 'series') =>

@@ -2,6 +2,13 @@ import { dayKey, hourKey } from './counters.js';
 import { inTransaction, type Db } from './db/index.js';
 import type { CandidateRecord, ProviderRunSummary } from './history/types.js';
 import type { Candidate } from './providers/types.js';
+import {
+  HIDDEN_REASON,
+  NOT_THIS_TITLE_COPY_REASON,
+  NOT_THIS_TITLE_REASON,
+  WRONG_LANGUAGE_COPY_REASON,
+  WRONG_LANGUAGE_REASON,
+} from './selection/curation.js';
 import { selectTrailers, type SelectionSettings } from './selection/select.js';
 
 export type NoneReason =
@@ -11,7 +18,17 @@ export type NoneReason =
   | 'only_other_languages'
   | 'provider_failed'
   /** Served only because the last resort allows a trailer whose audio language no source states. */
-  | 'language_unknown';
+  | 'language_unknown'
+  /** The files there are were all hidden or marked by a person (at least one marked). */
+  | 'removed_by_you';
+
+const MARK_REASONS: ReadonlySet<string> = new Set([
+  NOT_THIS_TITLE_REASON,
+  NOT_THIS_TITLE_COPY_REASON,
+  WRONG_LANGUAGE_REASON,
+  WRONG_LANGUAGE_COPY_REASON,
+]);
+const dropReason = (c: CandidateRecord): string => (c.result.decision === 'dropped' ? c.result.reason : '');
 
 /**
  * Why a title ended without a trailer in the wanted language. Language-agnostic: it looks at what the sources
@@ -30,6 +47,12 @@ export function classifyNone(input: {
   );
   if (input.result === 'youtube-only') return 'only_youtube';
   if (providerFailed && !direct.length) return 'provider_failed';
+  const reasons = direct.map(dropReason);
+  if (
+    reasons.some((r) => MARK_REASONS.has(r)) &&
+    reasons.every((r) => MARK_REASONS.has(r) || r === HIDDEN_REASON)
+  )
+    return 'removed_by_you';
   if (direct.length) return 'only_other_languages';
   if (youtube.length) return 'only_youtube';
   if (!input.hasIds) return 'no_ids';
