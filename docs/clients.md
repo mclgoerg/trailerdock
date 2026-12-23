@@ -3,16 +3,18 @@
 How the clients that show trailers talk to an addon, and what TrailerDock returns for each. Findings were checked
 against the clients' public sources in December 2026; client behaviour can change.
 
-## AIOMetadata and Odin (primary)
+## Clients behind AIOMetadata (primary)
 
 ```
 TrailerDock (meta.trailerStreams | meta.links | streams[])
   -> AIOMetadata (trailer addon projection)
-  -> AIOMetadata Jellyfin layer -> RemoteTrailers [{Name, Url}]
-  -> Odin (Jellyfin client; libmpv and Media3 ExoPlayer incl. HLS)
+     -> Stremio layer -> meta.trailerStreams       -> Stremio-based clients (Stremio, Nuvio, ...)
+     -> Jellyfin layer -> RemoteTrailers [{Name, Url}] -> Jellyfin-based clients (Odin, ...)
 ```
 
-- Odin is a Jellyfin client, not a Stremio client. It reads only Jellyfin `RemoteTrailers`.
+- Every client that gets its metadata from AIOMetadata receives TrailerDock's trailers; the client only decides how it
+  plays them. End-to-end playback was tested with Odin (a Jellyfin client; libmpv and Media3 ExoPlayer incl. HLS), which
+  reads only Jellyfin `RemoteTrailers`.
 - Direct http(s) MP4 or m3u8 URLs play in the app. YouTube URLs are handed to the YouTube app, which is why
   TrailerDock never returns a `ytId`.
 - AIOMetadata is configured with `trailerProvider: 'addon'` and the profile's manifest URL (it ends in
@@ -24,10 +26,10 @@ TrailerDock (meta.trailerStreams | meta.links | streams[])
 - It caches answers per title for about a day, including empty ones. It honours only a lowercase `expire=` query
   parameter, so signed links with `Expires=` may be served from its cache after they expired.
 
-## Stremio and Nuvio (experimental, playback not verified)
+## Stremio-based clients (playback not verified)
 
 TrailerDock returns trailer entries that carry a direct `url` and no YouTube id (`meta.trailerStreams`). Whether a client
-shows such an entry depends on its version. Read from the clients' public sources in December 2026, not tested end to end:
+shows such an entry depends on its version, whether it gets the entry through AIOMetadata or from TrailerDock directly. Read from the clients' public sources in December 2026, not tested end to end:
 
 - **Stremio:** the core library's meta item has a `trailerStreams` field, so the data model supports it. No Stremio
   client was tested with TrailerDock.

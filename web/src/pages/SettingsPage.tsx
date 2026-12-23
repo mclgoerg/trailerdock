@@ -177,9 +177,13 @@ function ProfileTile({
 }
 
 function Overrides({ overrides, reload }: { overrides: Override[]; reload: () => void }) {
-  const [imdbId, setImdbId] = useState('');
+  // Detail links here with the title filled in (`?override=tt…&kind=show#overrides`).
+  const prefill = new URLSearchParams(window.location.search);
+  const [imdbId, setImdbId] = useState(() => prefill.get('override') ?? '');
   const [appleId, setAppleId] = useState('');
-  const [kind, setKind] = useState<'movie' | 'show'>('movie');
+  const [kind, setKind] = useState<'movie' | 'show'>(() =>
+    prefill.get('kind') === 'show' ? 'show' : 'movie',
+  );
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -570,7 +574,7 @@ export function SettingsPage() {
               </div>
               <small>
                 Paste it in AIOMetadata under Configure → Providers → Trailer provider → “Addon”. Changes can
-                take a day to appear in Odin.
+                take a day to appear in your client.
               </small>
             </div>
             {profile.managed && (
@@ -920,7 +924,7 @@ export function SettingsPage() {
                   <span>
                     Also return meta.links (Fusion format)
                     <small>
-                      Not verified with any client. AIOMetadata, Odin, Stremio and Nuvio read trailerStreams
+                      Not verified with any client. AIOMetadata and the clients behind it read trailerStreams
                       only.
                     </small>
                   </span>
