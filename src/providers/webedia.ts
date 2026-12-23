@@ -6,7 +6,7 @@
 import { BROWSER_USER_AGENT, decodeHtml, httpsUrl } from '../net/http.js';
 import { createLimiter, type Limiter } from '../net/limiter.js';
 import { matchLanguage } from '../selection/language.js';
-import { parseLabel } from '../selection/label.js';
+import { isEpisodeTitle, parseLabel } from '../selection/label.js';
 import { kindOrder, pickPerSeason, spreadSeasons } from '../selection/seasons.js';
 import type { AudioInfo, Candidate, LookupContext, MediaType, TrailerProvider } from './types.js';
 import { priorityLane } from './memo.js';
@@ -284,6 +284,31 @@ export function pickVideoPages(
   return { pick: scored.map((s) => s.entry), spare: [], skipped };
 }
 
+/**
+ * The season index pages worth reading: seasons with no page at all first, then seasons whose only page is an episode
+ * page, at most `room` of them (earliest and latest first within each group).
+ */
+export function seasonsToRead(pick: ListingEntry[], seasons: SeasonIndex[], room: number): SeasonIndex[] {
+  const seasonOf = (e: ListingEntry): number => parseLabel(e.title).season ?? 0;
+  const covered = new Set(pick.map(seasonOf));
+  const real = new Set(pick.filter((e) => !isEpisodeTitle(e.title)).map(seasonOf));
+  const empty = seasons.filter((s) => !covered.has(s.season));
+  const weak = seasons.filter((s) => covered.has(s.season) && !real.has(s.season));
+  const chosen = new Set(
+    spreadSeasons(
+      empty.map((s) => s.season),
+      room,
+    ),
+  );
+  const rest = Math.max(0, room - chosen.size);
+  for (const season of spreadSeasons(
+    weak.map((s) => s.season),
+    rest,
+  ))
+    chosen.add(season);
+  return [...empty, ...weak].filter((s) => chosen.has(s.season));
+}
+
 function isoSeconds(value: unknown): number | undefined {
   const match = typeof value === 'string' ? /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value) : null;
   if (!match) return undefined;
@@ -422,16 +447,15 @@ export function createWebediaProvider({
     if (series) {
       // The listing shows the newest videos only: a season without a usable trailer there may have one on its own index page.
       // Each such season costs two requests (its index, then its video page); the earliest and the latest ones go first.
-      const covered = new Set(pick.map(seasonOfEntry));
-      const uncovered = listing.seasons.filter((s) => !covered.has(s.season));
+      // A season whose only page is an episode page counts as uncovered too, after the seasons with nothing at all.
       const room = Math.max(0, Math.floor((MAX_SERIES_REQUESTS - requests - pick.length) / 2));
-      const chosen = new Set(
-        spreadSeasons(
-          uncovered.map((s) => s.season),
-          room,
-        ),
+      const todo = seasonsToRead(pick, listing.seasons, room);
+      const episodeOnly = new Set(
+        pick.filter((e) => isEpisodeTitle(e.title) && seasonOfEntry(e) > 0).map(seasonOfEntry),
       );
-      const todo = uncovered.filter((s) => chosen.has(s.season));
+      for (const entry of pick) {
+        if (!isEpisodeTitle(entry.title)) episodeOnly.delete(seasonOfEntry(entry));
+      }
       for (let at = 0; at < todo.length; at += WAVE) {
         const results = await Promise.all(
           todo.slice(at, at + WAVE).map(async (index) => {
@@ -462,11 +486,29 @@ export function createWebediaProvider({
               }
             }
             walked += 1;
-            return pickVideoPages(page.entries, site, accepted, ctx.ids.originalLanguage, 'series', Infinity);
+            const found = pickVideoPages(
+              page.entries,
+              site,
+              accepted,
+              ctx.ids.originalLanguage,
+              'series',
+              Infinity,
+            );
+            return { season: index.season, found };
           }),
         );
-        for (const found of results) {
-          if (!found) continue;
+        for (const result of results) {
+          if (!result) continue;
+          const { season, found } = result;
+          const real = found.pick.filter((e) => !isEpisodeTitle(e.title));
+          if (episodeOnly.has(season) && real.length) {
+            // The season index has a page of its own: the episode page only stays as a spare.
+            const own = (e: ListingEntry): boolean => seasonOfEntry(e) === season && isEpisodeTitle(e.title);
+            spare.push(...pick.filter(own));
+            pick = pick.filter((e) => !own(e));
+          } else if (episodeOnly.has(season)) {
+            continue;
+          }
           pick = [...pick, ...found.pick];
           spare.push(...found.spare);
         }

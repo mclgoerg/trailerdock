@@ -170,7 +170,7 @@ const itemLabel = (label: SourceLabel, season: number | undefined): SourceLabel 
     ...(kind ? { kind } : {}),
     ...(number ? { number } : {}),
     ...(season ? { season } : {}),
-    ...(episode && season ? { episode } : {}),
+    ...(episode ? { episode } : {}),
   };
 };
 
@@ -270,8 +270,13 @@ function perSeason(
     cap - chosen.size,
   ))
     chosen.add(q);
+  // An episode page is only the season's trailer when the season has no other: never a second one.
+  const seasonOf = (q: Qualified): number => labels.get(q.index)?.season ?? 0;
+  const isEpisode = (q: Qualified): boolean => labels.get(q.index)?.episode === true;
+  const real = new Set(pick.primary.filter((q) => !isEpisode(q)).map(seasonOf));
   for (const q of pick.spare) {
     if (chosen.size >= cap) break;
+    if (isEpisode(q) && real.has(seasonOf(q))) continue;
     if (!isFill(q)) chosen.add(q);
   }
   for (const q of kept) {
@@ -343,7 +348,13 @@ export function selectTrailers(
     qualified.splice(qualified.indexOf(q), 1);
   }
 
-  const labels = new Map(qualified.map((q) => [q.index, parseLabel(q.candidate.title)]));
+  // An episode page needs a season to count as one (the name and the ranking follow the same rule).
+  const labels = new Map<number, SourceLabel>(
+    qualified.map((q) => {
+      const { episode, ...label } = parseLabel(q.candidate.title);
+      return [q.index, episode && label.season ? { ...label, episode } : label];
+    }),
+  );
   // Only the best available language is returned: fallbacks are not needed when the preferred language has hits. A series
   // that fills seasons decides per season instead (series-level counts as one): a season keeps the trailers of its own
   // best language, so seasons without a preferred trailer get the original, then a fallback language.

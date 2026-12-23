@@ -107,9 +107,14 @@ function trailerNumber(text: string): number | undefined {
 const EPISODE_REF =
   /\b(?:folge|episode|episodio|capitulo|aflevering|odcinek|bolum|ep)\.?\s*[:#n°º]*\s*\d{1,3}\b/g;
 
-/** An episode page ("Staffel 1 - Folge 10 Trailer"): a source title with an episode reference. */
+/**
+ * An episode page ("Staffel 1 - Folge 10 Trailer"): a source title with an episode reference. Stricter than `EPISODE_REF`:
+ * a plural or a range ("Folgen 1-8", "Episode 1-4") covers several episodes and is not an episode page.
+ */
+const EPISODE_PAGE =
+  /\b(?:folge|episode|episodio|capitulo|aflevering|odcinek|bolum|ep)\.?\s*(?:n°|nº|#|:)?\s*\d{1,3}\b(?!\s*[-–]\s*\d)/;
 export const isEpisodeTitle = (title: string | undefined): boolean =>
-  !!title && new RegExp(EPISODE_REF.source, 'i').test(fold(title));
+  !!title && EPISODE_PAGE.test(fold(title));
 
 /** Reads kind, number and season from a source title; every part is optional. */
 export function parseLabel(title: string | undefined): SourceLabel {

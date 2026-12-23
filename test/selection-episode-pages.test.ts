@@ -42,6 +42,12 @@ describe('episode pages', () => {
     ['Sezon 2 Odcinek 6 Zwiastun', true],
     ['Sezon 2 Bölüm 6 Fragman', true],
     ['Staffel 1 Trailer (2)', false],
+    ['Staffel 2 Trailer (Folge 1-8)', false],
+    ['Staffel 2 Trailer (Folgen 1-8)', false],
+    ['Staffel 2 Trailer (Folge 1 – 8)', false],
+    ['Season 2 Trailer (Episoden 1-4)', false],
+    ['Season 2 Trailer (Episodes 1-4)', false],
+    ['Staffel 1 - Folge n°10 Trailer', true],
     ['Staffel 7 Offizieller Trailer', false],
     [undefined, false],
   ])('%s -> %s', (title, expected) => {
@@ -87,9 +93,26 @@ describe('episode pages', () => {
     expect(out).toEqual(['S1 · Preview · DE · Filmstarts']);
   });
 
-  it('an episode page is a second trailer only when slots are free', () => {
-    const out = names([cand('Staffel 1 Trailer'), cand('Staffel 1 - Folge 2 Trailer')]);
-    expect(out).toEqual(['S1 · Trailer · DE · Filmstarts', 'S1 · Preview · DE · Filmstarts']);
+  it('an episode page is never a second trailer of a season that has a real one', () => {
+    const out = names(
+      [
+        cand('Staffel 1 Trailer'),
+        cand('Staffel 1 - Folge 2 Trailer'),
+        cand('Staffel 2 Trailer'),
+        cand('Staffel 2 Trailer (2)'),
+      ],
+      { maxTrailersSeries: 3 },
+    );
+    expect(out).toEqual([
+      'S1 · Trailer · DE · Filmstarts',
+      'S2 · Trailer · DE · Filmstarts',
+      'S2 · Trailer 2 · DE · Filmstarts',
+    ]);
+  });
+
+  it('an episode without a season is not an episode page', () => {
+    const out = names([cand('Folge 3 Trailer')]);
+    expect(out).toEqual(['Trailer · DE · Filmstarts']);
   });
 
   it('movies are not touched', () => {

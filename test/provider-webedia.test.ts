@@ -7,6 +7,7 @@ import {
   parseVideoLinks,
   parseVideoObject,
   pickVideoPages,
+  seasonsToRead,
   versionLanguage,
   WEBEDIA_SITES,
   type ListingEntry,
@@ -700,5 +701,22 @@ describe('webedia: season index pages', () => {
     );
     expect(fake.calls.length).toBeLessThanOrEqual(14);
     expect(out.map(seasonOfCandidate).sort((a, b) => a - b)).toEqual([1, 2, 3, 10, 11, 12]);
+  });
+});
+
+describe('webedia: season index pages for episode-only seasons', () => {
+  const entry = (title: string): { path: string; title: string } => ({ path: `/${title}/`, title });
+  const seasons = [1, 2, 3, 4].map((season) => ({ season, path: `/videos/saison-${season}/` }));
+
+  it('reads seasons with nothing first, then seasons whose only page is an episode page', () => {
+    const pick = [
+      entry('Staffel 1 - Folge 10 Trailer'),
+      entry('Staffel 2 Trailer'),
+      entry('Staffel 3 - Folge 2 Trailer'),
+    ];
+    expect(seasonsToRead(pick, seasons, 4).map((s) => s.season)).toEqual([4, 1, 3]);
+    expect(seasonsToRead(pick, seasons, 1).map((s) => s.season)).toEqual([4]);
+    expect(seasonsToRead(pick, seasons, 2).map((s) => s.season)).toEqual([4, 1]);
+    expect(seasonsToRead(pick, seasons, 0)).toEqual([]);
   });
 });
