@@ -11,12 +11,12 @@ export interface HomeReport {
     kind: string;
     provider?: string;
     /** The first stream of the published answer, when the index has one. */
-    stream?: { title: string; url: string };
+    stream?: { title: string; url: string; container?: 'hls' | 'mp4' | 'webm' };
   }[];
   aiometadata: { answers: number; hours: { hour: string; answers: number }[]; warmShare: number | null };
   meta: { requests: number; p99Ms: number | null; non200: number };
-  /** AIOMetadata asks for the same title again and again; counts requests without the preferred result per title. */
-  asked: Record<string, number>;
+  /** AIOMetadata asks for the same title again and again: requests without the preferred result per title of this profile. */
+  asked: { imdbId: string; type: string; n: number }[];
 }
 
 /** Whole-number percent of `part` in `total`, or null without a total. */
@@ -29,17 +29,27 @@ export function sparkHeights(values: number[]): number[] {
   return values.map((v) => (max ? Math.max(4, Math.round((v / max) * 100)) : 4));
 }
 
-/** The newest request per title (the list is newest first) with how often the title was asked. */
-export function groupByTitle<T extends { imdbId: string }>(
+/**
+ * The newest request per profile and title (the list is newest first) with how often the title was asked. `asked` counts
+ * the requests of one profile (`askedProfile`, its name); entries of other profiles keep 1.
+ */
+export function groupByTitle<T extends { imdbId: string; type: string; profileName?: string }>(
   items: T[],
-  asked: Record<string, number>,
+  asked: { imdbId: string; type: string; n: number }[],
+  askedProfile?: string,
 ): (T & { asked: number })[] {
+  const counts = new Map(asked.map((a) => [`${a.imdbId}/${a.type}`, a.n]));
   const seen = new Set<string>();
   const out: (T & { asked: number })[] = [];
   for (const item of items) {
-    if (seen.has(item.imdbId)) continue;
-    seen.add(item.imdbId);
-    out.push({ ...item, asked: Math.max(1, asked[item.imdbId] ?? 1) });
+    const key = `${item.profileName ?? ''}|${item.imdbId}|${item.type}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const n =
+      !item.profileName || item.profileName === askedProfile
+        ? counts.get(`${item.imdbId}/${item.type}`)
+        : undefined;
+    out.push({ ...item, asked: Math.max(1, n ?? 1) });
   }
   return out;
 }
@@ -49,11 +59,14 @@ const dayKey = (ts: number): string => {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
 
-/** "Today", "Yesterday" or a weekday with the date, by the viewer's local day. */
-export function dayLabel(ts: number, now: number = Date.now(), locale?: string): string {
+/** "Today", "Yesterday" or a weekday with the date (English), by the viewer's local day. */
+export function dayLabel(ts: number, now: number = Date.now()): string {
   if (dayKey(ts) === dayKey(now)) return 'Today';
-  if (dayKey(ts) === dayKey(now - 86_400_000)) return 'Yesterday';
-  return new Date(ts).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' });
+  const today = new Date(now);
+  // Calendar arithmetic: a day is 23 or 25 hours long around a clock change.
+  if (dayKey(ts) === dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime()))
+    return 'Yesterday';
+  return new Date(ts).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'short' });
 }
 
 /** What grouping needs of a History row. */

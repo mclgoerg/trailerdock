@@ -10,6 +10,7 @@ import { usePlayer, type PlaySpec } from '../components/Player';
 import { Link } from '../router';
 
 const REFRESH_MS = 30_000;
+const HERO_MAX_AGE_MS = 7 * 86_400_000;
 /** Cause chips in this order; each links to History filtered by that result. */
 const CAUSES = ['fallback', 'none', 'youtube-only', 'provider-error', 'partial'];
 
@@ -75,6 +76,7 @@ function newSpec(n: NewTrailer): PlaySpec | undefined {
   return {
     title: n.title ?? n.imdbId,
     url: n.stream.url,
+    container: n.stream.container,
     summary: n.stream.title,
     facts: [
       { label: 'Stream', value: n.stream.title },
@@ -190,14 +192,12 @@ export function HomePage() {
   const newRail = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    try {
-      const [nextStats, nextHome] = await Promise.all([api.stats('24h'), api.home()]);
-      setStats(nextStats);
-      setHome(nextHome);
-      setError(undefined);
-    } catch (e) {
-      setError((e as ApiError).message);
-    }
+    // Independent calls: when one fails, the other half of Home still renders.
+    const [nextStats, nextHome] = await Promise.allSettled([api.stats('24h'), api.home()]);
+    if (nextStats.status === 'fulfilled') setStats(nextStats.value);
+    if (nextHome.status === 'fulfilled') setHome(nextHome.value);
+    const failed = [nextStats, nextHome].find((r) => r.status === 'rejected');
+    setError(failed ? (failed.reason as ApiError).message : undefined);
   }, []);
 
   useEffect(() => {
@@ -208,11 +208,12 @@ export function HomePage() {
 
   // Hero: the newest trailer the index found. Without one (a fresh index), the latest delivery to AIOMetadata.
   const fresh = home?.newTrailers ?? [];
-  const hero = fresh[0];
+  // A trailer found weeks ago is not news: the hero then falls back to the latest delivery.
+  const hero = fresh[0] && Date.now() - fresh[0].ts < HERO_MAX_AGE_MS ? fresh[0] : undefined;
   const heroSpec = hero && newSpec(hero);
   const latest = hero ? undefined : stats?.recent[0];
   const heroId = hero?.imdbId ?? latest?.imdbId;
-  const delivered = (stats?.recent ?? []).filter((d) => d.result === 'preferred');
+  const delivered = (stats?.recent ?? []).filter((d) => d.result === 'preferred' && d.imdbId !== heroId);
   useEffect(() => setHeroBroken(false), [heroId]);
   const showProfile = (stats?.profileCount ?? 1) > 1;
   const status = stats
@@ -384,7 +385,7 @@ export function HomePage() {
               ))}
             </p>
             <div className="cards">
-              {groupByTitle(stats.attention, home?.asked ?? {})
+              {groupByTitle(stats.attention, home?.asked ?? [], home?.profile.name)
                 .slice(0, 4)
                 .map((a) => {
                   const meta = RESULT_META[a.result] ?? RESULT_META['none']!;

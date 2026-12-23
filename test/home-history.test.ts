@@ -35,16 +35,25 @@ describe('Home helpers', () => {
     expect(sparkHeights([])).toEqual([]);
   });
 
-  it('keeps the newest request per title and counts how often it was asked', () => {
+  it('keeps the newest request per profile, title and type and counts the asks of the asked profile', () => {
     const rows = [
-      { imdbId: 'tt1', id: 'new' },
-      { imdbId: 'tt2', id: 'b' },
-      { imdbId: 'tt1', id: 'old' },
+      { imdbId: 'tt1', type: 'movie', profileName: 'a', id: 'new' },
+      { imdbId: 'tt2', type: 'movie', profileName: 'a', id: 'b' },
+      { imdbId: 'tt1', type: 'movie', profileName: 'a', id: 'old' },
+      { imdbId: 'tt1', type: 'movie', profileName: 'other', id: 'o' },
+      { imdbId: 'tt1', type: 'series', profileName: 'a', id: 's' },
     ];
-    expect(groupByTitle(rows, { tt1: 5 })).toEqual([
-      { imdbId: 'tt1', id: 'new', asked: 5 },
-      { imdbId: 'tt2', id: 'b', asked: 1 },
+    const asked = [{ imdbId: 'tt1', type: 'movie', n: 5 }];
+    expect(groupByTitle(rows, asked, 'a').map((r) => [r.id, r.asked])).toEqual([
+      ['new', 5],
+      ['b', 1],
+      ['o', 1],
+      ['s', 1],
     ]);
+  });
+
+  it('fills the hourly sparkline slots from the server, zeros included', () => {
+    expect(sparkHeights([0, 3, 0, 6])).toEqual([4, 50, 4, 100]);
   });
 });
 
@@ -52,7 +61,11 @@ describe('History helpers', () => {
   it('labels the local day', () => {
     expect(dayLabel(NOON, NOON)).toBe('Today');
     expect(dayLabel(NOON - 24 * HOUR, NOON)).toBe('Yesterday');
-    expect(dayLabel(NOON - 72 * HOUR, NOON, 'en-US')).toBe('Saturday, Dec 19');
+    // Calendar days, not 24-hour steps: early on a day after a 25-hour day, 24 h back is still the day before.
+    const early = new Date(2026, 9, 26, 0, 30).getTime();
+    expect(dayLabel(new Date(2026, 9, 25, 12).getTime(), early)).toBe('Yesterday');
+    expect(dayLabel(new Date(2026, 9, 24, 23, 30).getTime(), early)).not.toBe('Yesterday');
+    expect(dayLabel(NOON - 72 * HOUR, NOON)).toBe('Saturday, Dec 19');
   });
 
   it('groups the same day, title, profile and result; keeps the newest row and the first time', () => {
@@ -141,14 +154,57 @@ describe('GET /api/home', () => {
     expect(home.newTrailers[1]).not.toHaveProperty('stream');
     expect(home.aiometadata).toMatchObject({ answers: 0, hours: expect.any(Array) });
     expect(home.meta).toMatchObject({ non200: 0 });
-    expect(home.asked).toEqual({});
+    expect(home.asked).toEqual([]);
   });
 
-  it('counts the asks without the preferred result and rejects an unknown profile', async () => {
+  it('counts the asks per title and profile, leaves out preferred results, and fills 24 hourly slots', async () => {
     const world = await t.open();
-    await world.app.inject(`${world.base}/meta/movie/tt16311594.json`);
+    const { db } = world.services;
+    const insert = db.prepare(
+      "INSERT INTO requests (id, ts, profile_id, imdb_id, type, result, settings, providers, output, log, queued) VALUES (?, ?, ?, ?, ?, ?, '{}', '[]', '{}', '', 0)",
+    );
+    const now = Date.now();
+    insert.run('r1', now - 1000, world.profileId, 'tt0000001', 'movie', 'none');
+    insert.run('r2', now - 2000, world.profileId, 'tt0000001', 'movie', 'none');
+    insert.run('r3', now - 3000, world.profileId, 'tt0000001', 'movie', 'fallback');
+    insert.run('r4', now - 4000, world.profileId, 'tt0000001', 'movie', 'preferred');
+    insert.run('r5', now - 5000, world.profileId, 'tt0000002', 'series', 'none');
+    insert.run('r6', now - 6000, 'other-profile', 'tt0000001', 'movie', 'none');
+    insert.run('r7', now - 40 * 3600_000, world.profileId, 'tt0000002', 'series', 'none');
     const { body: home } = await t.api('GET', '/api/home');
-    expect(home.asked).toEqual({});
+    expect(home.asked).toEqual([
+      { imdbId: 'tt0000001', type: 'movie', n: 3 },
+      { imdbId: 'tt0000002', type: 'series', n: 1 },
+    ]);
+    expect(home.aiometadata.hours).toHaveLength(24);
+    expect(home.aiometadata.hours.every((h: { answers: number }) => h.answers === 0)).toBe(true);
     expect((await t.api('GET', '/api/home?profile=nope')).res.statusCode).toBe(404);
+  });
+
+  it('tells the player the container of a stream: HLS from the URL, others from the stored candidate', async () => {
+    const world = await t.open();
+    const { db, trailerEvents } = world.services;
+    const answer = db.prepare(
+      "INSERT INTO idx_answers (profile_id, imdb_id, type, fingerprint, body, result, reason, trailers, built_at, fresh_until) VALUES (?, ?, 'movie', 'f', ?, 'preferred', '', 1, 1, 2)",
+    );
+    const items = (url: string) => JSON.stringify({ name: 'x', items: [{ title: 't', url }] });
+    answer.run(world.profileId, 'tt0000001', items('https://td.example/hls/abcdefabcdefabcdefabcd.m3u8'));
+    answer.run(world.profileId, 'tt0000002', items('https://td.example/play/playtoken0123456789ab'));
+    db.prepare(
+      "INSERT INTO tokens (id, kind, payload, created_at, last_used) VALUES (?, 'play', ?, 1, 1)",
+    ).run('playtoken0123456789ab', JSON.stringify({ providerId: 'plex', candidateId: 'c1' }));
+    db.prepare(
+      "INSERT INTO idx_candidates (imdb_id, type, provider_id, languages, outcome, at) VALUES ('tt0000002', 'movie', 'plex', 'de', ?, 1)",
+    ).run(JSON.stringify({ status: 'ok', candidates: [{ id: 'c1', container: 'hls' }] }));
+    for (const id of ['tt0000001', 'tt0000002'])
+      trailerEvents.record({ imdbId: id, type: 'movie', kind: 'new_candidate', detail: 'd' });
+    const { body: home } = await t.api('GET', '/api/home');
+    const byId = Object.fromEntries(
+      home.newTrailers.map((n: { imdbId: string; stream: { container?: string } }) => [
+        n.imdbId,
+        n.stream.container,
+      ]),
+    );
+    expect(byId).toEqual({ tt0000001: 'hls', tt0000002: 'hls' });
   });
 });
