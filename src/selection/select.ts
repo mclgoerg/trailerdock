@@ -165,8 +165,13 @@ function seasonRank(season: number | undefined, latestSeasonFirst: boolean): num
 
 /** The season only means something for series: a movie trailer "Season …" is not one. */
 const itemLabel = (label: SourceLabel, season: number | undefined): SourceLabel => {
-  const { kind, number } = label;
-  return { ...(kind ? { kind } : {}), ...(number ? { number } : {}), ...(season ? { season } : {}) };
+  const { kind, number, episode } = label;
+  return {
+    ...(kind ? { kind } : {}),
+    ...(number ? { number } : {}),
+    ...(season ? { season } : {}),
+    ...(episode && season ? { episode } : {}),
+  };
 };
 
 /** The default limit for a series: AIOMetadata's Jellyfin layer shows up to 8 trailers. */
@@ -231,6 +236,8 @@ function perSeason(
   const pick = pickPerSeason(kept, {
     title: (q) => q.candidate.title,
     rank: (q) =>
+      // An episode page only serves a season that has no other trailer in its language.
+      (labels.get(q.index)?.episode ? 1e9 : 0) +
       (q.evidence === 'market-code' ? 1e7 : 0) +
       kindOrder(labels.get(q.index)?.kind ?? q.candidate.kind) * 2e6 +
       (q.match === 'loose' ? 8e5 : 0) +
@@ -380,8 +387,11 @@ export function selectTrailers(
     type === 'series' ? labels.get(q.index)?.season : undefined;
   const season = (q: Qualified): number => seasonRank(seasonOf(q), settings.latestSeasonFirst === true);
   // A series lists the trailer of a season before its final trailer, teaser and clip; a movie ranks them last.
+  // An episode page ranks behind every other trailer of its season.
   const kind = (q: Qualified): number =>
-    type === 'series' ? kindOrder(labels.get(q.index)?.kind ?? q.candidate.kind) : 0;
+    type === 'series'
+      ? kindOrder(labels.get(q.index)?.kind ?? q.candidate.kind) + (labels.get(q.index)?.episode ? 10 : 0)
+      : 0;
   rest.sort((a, b) =>
     compareTuples(
       rankKey(a, settings.preferredQuality, season, kind),

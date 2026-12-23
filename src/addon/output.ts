@@ -29,6 +29,8 @@ const KIND_NAMES = { trailer: 'Trailer', teaser: 'Teaser', final: 'Final Trailer
 /** `Trailer 3`, `Teaser`, `Final Trailer`: what the source title says, else the candidate's own kind. */
 function kindName(item: SelectedItem): string {
   const own = item.candidate.kind;
+  // An episode page is not a trailer made for the season: say so.
+  if (item.label.episode && (item.label.kind ?? 'trailer') === 'trailer') return 'Preview';
   const name = KIND_NAMES[item.label.kind ?? (own === 'teaser' || own === 'clip' ? own : 'trailer')];
   return item.label.number ? `${name} ${item.label.number}` : name;
 }
