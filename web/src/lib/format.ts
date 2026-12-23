@@ -351,7 +351,8 @@ export const NONE_REASON_LABEL: Record<string, string> = {
   no_ids: 'No ids: no source knows this title yet',
   no_source: 'No source has a trailer for it',
   only_youtube: 'Only YouTube trailers exist',
-  only_other_languages: 'Trailers exist, only in other languages',
+  // Covers trailers stated to be in another language and trailers whose language no source states.
+  only_other_languages: 'A trailer exists, but none is stated to be in a wanted language',
   provider_failed: 'A provider failed or timed out',
   language_unknown: "Served as a last resort: no source states the trailer's audio language",
 };

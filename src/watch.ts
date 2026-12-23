@@ -10,6 +10,8 @@ export interface WatchDeps {
   justwatchOpen?: () => boolean;
   /** Whether the id map could not be refreshed for days (the loaded map stays in use). */
   idMapStale?: () => boolean;
+  /** The catalog run of the client that just ended, if any. */
+  finishedRun?: () => { start: string; lookups: number; misses: number } | undefined;
   now?: () => number;
 }
 
@@ -45,6 +47,15 @@ export function createWatcher(deps: WatchDeps) {
           key: `provider_down:${id}`,
           title: `Provider ${id} has been failing for ${Math.round((t - since) / 60_000)} min`,
           body: `No successful run of ${id} since ${new Date(since).toISOString()}.`,
+        });
+      }
+      const run = deps.finishedRun?.();
+      if (run) {
+        deps.alerts.raise({
+          kind: 'catalog_run',
+          key: `catalog_run:${run.start}`,
+          title: 'Your client refreshed its catalogs',
+          body: `${run.lookups} lookups, ${run.misses ? `${run.misses} not in the index yet` : 'all answered'}.`,
         });
       }
       if (deps.justwatchOpen?.()) {

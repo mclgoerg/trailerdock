@@ -6,6 +6,7 @@ import type { CandidateRecord, OutputItem, ProviderRunSummary, RequestRecord } f
 import { classifyNone, type NoneReason } from './insights.js';
 import { redactUrl } from './log/redact.js';
 import type { Candidate } from './providers/types.js';
+import { candidateKey } from './selection/curation.js';
 import { selectTrailers } from './selection/select.js';
 import type { TitleOverrides } from './title-overrides.js';
 import type { ResultClass } from './selection/types.js';
@@ -102,6 +103,8 @@ export interface BuiltAnswer {
   /** Absent for a `lean` build. */
   record?: RequestRecord;
   items: OutputItem[];
+  /** Identity of each served trailer, in the order of `items`. */
+  keys: string[];
   result: ResultClass;
   reason: NoneReason | '';
   /** A core provider failed or answered incompletely: the URLs expire after 15 minutes so AIOMetadata asks again soon. */
@@ -298,6 +301,7 @@ export function buildAnswer(input: AnswerInput): BuiltAnswer {
   return {
     record,
     items,
+    keys: selection.selected.map((s) => candidateKey(s.candidate)),
     result,
     reason: unknownOnly
       ? 'language_unknown'

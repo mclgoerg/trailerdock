@@ -184,14 +184,25 @@ today) and three open sections, from small aggregate tables that stay cheap what
 - **Sources**: per source its **unique preferred wins** over 14 days (published answers in the preferred language that
   only this source could give; below 0.5 % it is flagged for review) and its success rate; latency and the last error
   open per row.
-- Closed by default: **Activity** (the alert outbox with a "Send test alert" button, new trailers found) and **Advanced**
+- **Activity**: what needs attention (repeated alerts in one row), new trailers found, and the notification channels.
+- Closed by default: **Advanced**
   (meta-route p50/p99, non-200s, event loop, upstream requests per day, AIOMetadata traffic per hour, id sources).
 
 **Alerts** go through a notifier with a persistent outbox in SQLite (dedup per key and a quiet period,
-`ALERT_QUIET_HOURS`; retries with backoff; given up after five attempts). Events: a Cloudflare challenge or a 24 h stop of a
-host, a provider failing for more than `ALERT_PROVIDER_MINUTES`, the JustWatch breaker, an id map that could not be refreshed for three days. Without a transport every alert is only listed on Insights;
-Telegram is configured with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (both, else it stays off) and nothing is ever sent
-automatically in tests.
+`ALERT_QUIET_HOURS`; retries with backoff; given up after five attempts, per channel, so a channel that worked is not
+sent to twice). Events: a Cloudflare challenge or a 24 h stop of a host, a provider failing for more than
+`ALERT_PROVIDER_MINUTES`, the JustWatch breaker, an id map that could not be refreshed for three days, the end of a
+catalog run, the first trailer of a title a client asked for, and every new trailer of a watched title.
+
+**Channels** are Telegram, ntfy (topic URL) and a webhook (JSON `{event, key, title, message, at}`), set up under
+Insights, Activity; Telegram can also come from `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Without a channel nothing
+is sent. Tokens and addresses are stored in the database (and therefore in its backups), are write-only in the API and
+never logged. Addresses must be public https unless the host is in `OUTBOUND_ALLOWED_PRIVATE_HOSTS`; the check covers
+DNS answers, and redirects are not followed.
+
+Trailer messages are decided when the indexer republishes an answer after a fetch, against an answer built with the same
+settings, format and title overrides, so a settings change stays silent. At most ten go out per hour.
+`GET`, `PUT` and `DELETE /api/watch/:type/:imdbId?profile=` switch a title's watch.
 
 ## How a title is resolved
 

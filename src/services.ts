@@ -3,7 +3,9 @@ import { createTokens, type Tokens } from './addon/tokens.js';
 import { createTrimmedMasters, type TrimmedMasters } from './hls/masters.js';
 import { createCounters, type Counters } from './counters.js';
 import { createMetrics, persistMetrics, type Metrics } from './metrics.js';
-import { createAlerts, createTelegramTransport, type Alerts } from './alerts.js';
+import { createAlerts, type Alerts } from './alerts.js';
+import { createNotifications, type Notifications } from './notify/channels.js';
+import { catalogRuns, hourStart } from './catalog-runs.js';
 import { createInsights, type Insights } from './insights.js';
 import {
   createTitleWatch,
@@ -77,6 +79,7 @@ export interface Services {
   /** Upstream requests per host and day; only where the indexer's budgets apply. */
   ledger?: Ledger;
   alerts: Alerts;
+  notifications: Notifications;
   insights: Insights;
   watcher: Watcher;
   trailerEvents: TrailerEvents;
@@ -187,20 +190,9 @@ export function createServices(env: Env, options: ServiceOptions = {}): Services
   const overrides = createOverrides(db);
   const indexReader = createIndexReader(readDb);
   const history = createHistory(db, env.HISTORY_LIMIT);
-  const telegram = createTelegramTransport(
-    { token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID },
-    async (url, body) => {
-      const res = await http.get(url, {
-        method: 'POST',
-        body,
-        headers: { 'Content-Type': 'application/json' },
-        allowHosts: ['api.telegram.org'],
-        timeoutMs: 8000,
-      });
-      return { status: res.status };
-    },
-  );
-  const alerts = createAlerts(db, telegram ? [telegram] : [], {
+  // Its own Http: no request trace and no metrics, the notification addresses and tokens are secrets.
+  const notifications = createNotifications({ db, http: createHttp(baseFetch), env });
+  const alerts = createAlerts(db, () => notifications.transports(), {
     quietMs: env.ALERT_QUIET_HOURS * 3600_000,
     log: options.logLine,
   });
@@ -303,6 +295,12 @@ export function createServices(env: Env, options: ServiceOptions = {}): Services
     providerMinutes: env.ALERT_PROVIDER_MINUTES,
     justwatchOpen: () => !!justwatchClient?.disabled(),
     idMapStale: () => idMap.size() > 0 && idMap.needsRefreshOverdue(),
+    // A run that ended within the last three hours; older ones are not news.
+    finishedRun: () => {
+      const run = catalogRuns(db, 1).at(-1);
+      const sinceEnd = run ? Date.now() - (hourStart(run.end) + 3600_000) : -1;
+      return run && sinceEnd >= 3600_000 && sinceEnd < 3 * 3600_000 ? run : undefined;
+    },
   });
   // Managed profiles are written at the end of this function; without any the first start creates a default profile.
   const managedConfig = role === 'main' ? readManaged(env) : null;
@@ -373,6 +371,7 @@ export function createServices(env: Env, options: ServiceOptions = {}): Services
     scheduler,
     ...(ledger ? { ledger } : {}),
     alerts,
+    notifications,
     insights,
     watcher,
     trailerEvents,

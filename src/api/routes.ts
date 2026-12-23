@@ -7,7 +7,8 @@ import { createIndexReader } from '../indexer/store.js';
 import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
 import { createSlicedCache, sliceScheduler } from '../sliced.js';
-import { createAnswerCountsCache } from '../index-counts.js';
+import { createAnswerCountsCache, typeCounts } from '../index-counts.js';
+import { registerNotifyRoutes } from './notify-routes.js';
 import { createGaps } from '../gaps.js';
 import type { ProviderRunSummary } from '../history/types.js';
 import type { Candidate } from '../providers/types.js';
@@ -260,6 +261,7 @@ export function registerApi(
     compute: async (yieldIfDue) => {
       const byResult: Record<string, number> = {};
       const total = { n: 0, withTrailers: 0, provisional: 0, optionalSkipped: 0 };
+      const byType: Record<'movie' | 'series', Record<string, number>> = { movie: {}, series: {} };
       for (const { id } of profiles.list()) {
         for (const [result, c] of Object.entries(await answerCounts.get(id))) {
           byResult[result] = (byResult[result] ?? 0) + c.n;
@@ -267,6 +269,11 @@ export function registerApi(
           total.withTrailers += c.withTrailers;
           total.provisional += c.provisional;
           total.optionalSkipped += c.optionalSkipped;
+        }
+        await yieldIfDue();
+        for (const { type, result, n } of typeCounts(services.db, id)) {
+          const counts = byType[type as 'movie' | 'series'];
+          if (counts) counts[result] = (counts[result] ?? 0) + n;
         }
         await yieldIfDue();
       }
@@ -283,6 +290,7 @@ export function registerApi(
         // Counted by the indexer thread (it owns the writes; a count walks the 98 MB table): null until its first report.
         candidates: services.index?.stats()?.candidates ?? null,
         byResult,
+        byType,
       };
     },
   });
@@ -497,6 +505,8 @@ export function registerApi(
       asked,
     });
   });
+
+  registerNotifyRoutes(app, services);
 
   /** "Send test alert": goes out through the configured transports, once, only when someone presses the button. */
   app.post('/api/alerts/test', async () => redactDeep({ alert: await services.alerts.sendTest() }));
