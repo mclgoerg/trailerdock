@@ -312,7 +312,7 @@ export interface PreviewAnswer {
   title?: string;
   result?: string;
   reason?: string;
-  /** Stream names in the order Odin lists them. */
+  /** Stream names in the order clients list them. */
   items: string[];
   /** Enabled sources without a stored answer for these settings. */
   missing: string[];

@@ -6,11 +6,11 @@ import { Icon } from './Icon';
 
 type Kind = '' | 'movie' | 'series';
 
-/** What Odin lists for a title: the stream names in order, in a phone-like card. */
-export function OdinList({ title, items }: { title?: string; items: string[] }) {
+/** What a client lists for a title: the stream names in order, in a phone-like card. */
+export function ClientList({ title, items }: { title?: string; items: string[] }) {
   return (
-    <div className="odin-list" role="group" aria-label="As Odin lists it">
-      <small>Odin · Trailers{title ? ` · ${title}` : ''}</small>
+    <div className="client-list" role="group" aria-label="As your client lists it">
+      <small>Trailers{title ? ` · ${title}` : ''}</small>
       {items.length ? (
         <ol>
           {items.map((name, i) => (
@@ -21,7 +21,7 @@ export function OdinList({ title, items }: { title?: string; items: string[] }) 
           ))}
         </ol>
       ) : (
-        <p className="muted">Odin shows no trailers for this title.</p>
+        <p className="muted">Your client gets no trailers for this title.</p>
       )}
     </div>
   );
@@ -112,7 +112,7 @@ export function TitleTester({
       {error && <div className="notice error">{error}</div>}
       {answer?.indexed && (
         <div className="testResult" aria-live="polite">
-          <OdinList title={answer.title} items={answer.items} />
+          <ClientList title={answer.title} items={answer.items} />
           <p>
             <span className="pill">{RESULT_LABEL[answer.result ?? ''] ?? answer.result}</span>{' '}
             {answer.reason ? (NONE_REASON_LABEL[answer.reason] ?? answer.reason) : null}
@@ -139,7 +139,7 @@ export function TitleTester({
       )}
       {looked && (
         <div className="testResult" aria-live="polite">
-          <OdinList title={looked.title} items={looked.items} />
+          <ClientList title={looked.title} items={looked.items} />
           <small>Result of a normal lookup with the saved settings.</small>
         </div>
       )}

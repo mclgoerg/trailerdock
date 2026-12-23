@@ -296,8 +296,8 @@ export function whySentence(input: {
   }
 }
 
-/** The name as Odin shows it: it cuts after about 28 characters. */
-export function odinName(name: string, max = 28): string {
+/** The name as a client may show it: Odin, for example, cuts after about 28 characters. */
+export function clientName(name: string, max = 28): string {
   return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
 }
 

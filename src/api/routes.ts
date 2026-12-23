@@ -846,7 +846,7 @@ export function registerApi(
   );
 
   /**
-   * The answer the index serves for a title and profile (what AIOMetadata and Odin get), read from the serving thread's
+   * The answer the index serves for a title and profile (what AIOMetadata and its clients get), read from the serving thread's
    * connection: no upstream request. The history keeps what was delivered at request time; this is what is served now.
    */
   app.get<{ Params: { type: string; imdbId: string }; Querystring: { profile?: string } }>(
