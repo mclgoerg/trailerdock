@@ -737,6 +737,8 @@ export function createResolver(deps: ResolveDeps) {
     imdbId: string;
     type: MediaType;
     rerunOf?: string;
+    /** A person's retry of a title that is still without a trailer: not another "ask" for the coverage and gap counts. */
+    quiet?: boolean;
   }): Promise<ResolveResult> {
     const started = now();
     const profile = deps.profiles.get(args.profileId);
@@ -809,22 +811,23 @@ export function createResolver(deps: ResolveDeps) {
       deps.logLine?.(`history write failed: ${(error as Error).message}`);
     }
     for (const line of record.log.split('\n')) deps.logLine?.(line);
-    deps.insights?.answer({
-      ts: started,
-      profileId: profile.id,
-      language: settings.preferredLanguage,
-      type,
-      imdbId,
-      title: record.title,
-      poster: record.poster,
-      result: record.result,
-      miss: false,
-      cache: cacheMarker(state.runs),
-      hasIds: !!(ids.apple || ids.allocine || ids.allocineSeries || ids.mubi),
-      reason: (built.reason || undefined) as never,
-      providers: record.providers,
-      candidates: record.candidates,
-    });
+    if (!(args.quiet && record.result === 'none'))
+      deps.insights?.answer({
+        ts: started,
+        profileId: profile.id,
+        language: settings.preferredLanguage,
+        type,
+        imdbId,
+        title: record.title,
+        poster: record.poster,
+        result: record.result,
+        miss: false,
+        cache: cacheMarker(state.runs),
+        hasIds: !!(ids.apple || ids.allocine || ids.allocineSeries || ids.mubi),
+        reason: (built.reason || undefined) as never,
+        providers: record.providers,
+        candidates: record.candidates,
+      });
     return { record, cacheControl: record.output.cacheControl, profileFound: true };
   }
 

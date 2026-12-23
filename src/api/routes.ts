@@ -6,6 +6,7 @@ import { describeItem } from '../addon/output.js';
 import { createIndexReader } from '../indexer/store.js';
 import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
+import { createGaps } from '../gaps.js';
 import { createUniqueWins } from '../insights.js';
 import { readTimeToIndex } from '../indexer/scheduler.js';
 import { readPerf, readUpstream } from '../metrics.js';
@@ -39,6 +40,7 @@ const resolveBody = z
     imdbId: z.string().trim().max(40),
     type: z.enum(['movie', 'series']).default('movie'),
     profileId: z.string().regex(PROFILE_ID).optional(),
+    quiet: z.boolean().optional(),
   })
   .strict();
 
@@ -629,6 +631,53 @@ export function registerApi(
     return reply.code(204).send();
   });
 
+  // ---- Gaps: the most-asked titles without a trailer, and the per-profile mute list ----
+  const gapsRead = createGaps({ db: services.readDb });
+  const gapsWrite = createGaps({ db: services.db });
+  const mutedParams = z
+    .object({
+      profileId: z.string().regex(PROFILE_ID),
+      type: z.enum(['movie', 'series']),
+      imdbId: z.string().trim().max(40),
+    })
+    .strict();
+
+  app.get<{ Querystring: { range?: string; profile?: string } }>('/api/gaps', async (req, reply) => {
+    const range = z.enum(['24h', '7d', '30d']).safeParse(req.query.range ?? '7d');
+    if (!range.success)
+      return reply
+        .code(400)
+        .send({ error: 'validation', issues: [{ path: 'range', message: 'must be 24h, 7d or 30d' }] });
+    const profileId = req.query.profile ?? profiles.list()[0]!.id;
+    if (!PROFILE_ID.test(profileId) || !profiles.get(profileId))
+      return reply.code(404).send({ error: 'not found' });
+    const days = range.data === '24h' ? 1 : range.data === '7d' ? 7 : 30;
+    return redactDeep({
+      range: range.data,
+      profileName: profiles.get(profileId)!.name,
+      ...gapsRead.report(profileId, days),
+    });
+  });
+
+  for (const method of ['PUT', 'DELETE'] as const) {
+    app.route<{ Params: Record<string, string> }>({
+      method,
+      url: '/api/muted/:profileId/:type/:imdbId',
+      handler: async (req, reply) => {
+        const params = mutedParams.parse(req.params);
+        const imdbId = parseImdbId(params.imdbId);
+        if (!imdbId) return badId(reply);
+        if (!profiles.get(params.profileId)) return reply.code(404).send({ error: 'not found' });
+        await retryBusy(() =>
+          method === 'PUT'
+            ? gapsWrite.mute(params.profileId, imdbId, params.type)
+            : gapsWrite.unmute(params.profileId, imdbId, params.type),
+        );
+        return reply.code(204).send();
+      },
+    });
+  }
+
   // ---- what is served now ----
   const indexReader = createIndexReader(services.readDb);
 
@@ -700,7 +749,9 @@ export function registerApi(
     if (!imdbId) return badId(reply);
     const profileId = body.profileId ?? profiles.list()[0]!.id;
     if (!profiles.get(profileId)) return reply.code(404).send({ error: 'not found' });
-    return redactDeep((await resolver.resolve({ profileId, imdbId, type: body.type })).record);
+    return redactDeep(
+      (await resolver.resolve({ profileId, imdbId, type: body.type, quiet: body.quiet })).record,
+    );
   });
 
   // ---- Settings: provider numbers, dry run, Connect ----

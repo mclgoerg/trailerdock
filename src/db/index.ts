@@ -393,6 +393,16 @@ const MIGRATIONS: string[] = [
   `
   CREATE INDEX IF NOT EXISTS idx_titles_last_requested ON idx_titles (last_requested);
   `,
+  `
+  -- titles a person muted per profile: they stay out of the Insights gap lists (insights.topNone and gaps.report read this table)
+  CREATE TABLE muted_titles (
+    profile_id TEXT NOT NULL,
+    imdb_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    muted_at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, imdb_id, type)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(path: string): Db {

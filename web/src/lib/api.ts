@@ -1,3 +1,4 @@
+import type { GapsReport } from './gaps';
 import type { ProviderStats } from './providers';
 import type { HomeReport } from './home';
 import type {
@@ -90,8 +91,14 @@ export const api = {
   },
   request: (id: string) => call<RequestRecord>('GET', `/api/requests/${id}`),
   rerun: (id: string) => call<RequestRecord>('POST', `/api/requests/${id}/rerun`),
-  resolve: (imdbId: string, type: 'movie' | 'series', profileId?: string) =>
-    call<RequestRecord>('POST', '/api/resolve', { imdbId, type, ...(profileId ? { profileId } : {}) }),
+  /** `quiet`: a re-run from a worklist that still finds nothing is not counted as another ask. */
+  resolve: (imdbId: string, type: 'movie' | 'series', profileId?: string, quiet?: boolean) =>
+    call<RequestRecord>('POST', '/api/resolve', {
+      imdbId,
+      type,
+      ...(profileId ? { profileId } : {}),
+      ...(quiet ? { quiet } : {}),
+    }),
   /** What the index serves now for a title; undefined when nothing is published for the profile. */
   answer: (type: 'movie' | 'series', imdbId: string, profileId: string) =>
     call<ServedAnswer>(
@@ -106,5 +113,10 @@ export const api = {
   setOverride: (o: Override) =>
     call<Override>('PUT', `/api/overrides/${o.imdbId}`, { appleId: o.appleId, kind: o.kind }),
   deleteOverride: (imdbId: string) => call<void>('DELETE', `/api/overrides/${imdbId}`),
+  gaps: (range: string) => call<GapsReport>('GET', `/api/gaps?range=${range}`),
+  muteTitle: (g: { profileId: string; type: string; imdbId: string }) =>
+    call<void>('PUT', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
+  unmuteTitle: (g: { profileId: string; type: string; imdbId: string }) =>
+    call<void>('DELETE', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
   logUrl: (id: string) => `/api/requests/${id}/log.txt`,
 };
