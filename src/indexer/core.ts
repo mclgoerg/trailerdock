@@ -12,6 +12,7 @@ import type { Services } from '../services.js';
 import type { Note } from './notes.js';
 import { coreProviders } from '../providers/tier.js';
 import { stageOf } from '../ttl.js';
+import { createTitleOverrides, overridesHash } from '../title-overrides.js';
 import { PRIORITY, isRequested } from './scheduler.js';
 import { runsFor } from './runs.js';
 import { createIndexReader, createIndexWriter } from './store.js';
@@ -71,6 +72,7 @@ export function createIndexer(
   const publicUrl = services.env.PUBLIC_URL;
   const reader = createIndexReader(db);
   const writer = createIndexWriter(db);
+  const titleOverrides = createTitleOverrides(db);
   /** When the request path last reported lookups of a warm run (catalogue traffic), for the demotion below. */
   let lastWarmNote = 0;
   /** Requested titles taken in the last moments: a warm run recognised later moves them down. */
@@ -128,6 +130,7 @@ export function createIndexer(
     const { runs, missing } = runsFor(profile.settings, type, rows, registry);
     if (!opts.fetched && missing.length) return 'needs-fetch';
     const t = now();
+    const overrides = titleOverrides.get(profileId, imdbId, type);
     const built = buildAnswer({
       profile,
       imdbId,
@@ -138,6 +141,7 @@ export function createIndexer(
       poster: info?.poster,
       released: info?.released,
       hasIds: info?.hasIds,
+      overrides,
       idsError: opts.idsError,
       optionalSkipped: opts.optionalSkipped,
       publicUrl,
@@ -154,7 +158,12 @@ export function createIndexer(
         imdbId,
         type,
         fingerprint: fingerprint(profile.settings, publicUrl),
-        body: { name: info?.title ?? imdbId, items: built.items },
+        // `overrides` says which pins, hides and allows this answer was built with (absent: none).
+        body: {
+          name: info?.title ?? imdbId,
+          items: built.items,
+          ...(overridesHash(overrides) ? { overrides: overridesHash(overrides) } : {}),
+        },
         result: built.result,
         reason: built.reason,
         trailers: built.items.length,
@@ -236,6 +245,15 @@ export function createIndexer(
     }
     if (rows.length) log(`index: republished ${done} of ${rows.length} answers for profile ${profileId}`);
     return done;
+  }
+
+  /**
+   * A person changed a title's pin, hide or allow: its answer is rebuilt from the stored candidates (local selection, no upstream
+   * request). Providers that were never fetched are not a reason to fetch now: the title goes to the work list instead.
+   */
+  function republishTitle(profileId: string, imdbId: string, type: MediaType): void {
+    const result = publish(profileId, imdbId, type, { record: 'none' });
+    if (result === 'needs-fetch') scheduler.enqueue(profileId, imdbId, type, PRIORITY.requestedStale);
   }
 
   /**
@@ -326,7 +344,7 @@ export function createIndexer(
     return due.length;
   }
 
-  return { index, publish, store, republishProfile, onNotes, feedWatch, reader, writer };
+  return { index, publish, store, republishProfile, republishTitle, onNotes, feedWatch, reader, writer };
 }
 
 export type Indexer = ReturnType<typeof createIndexer>;

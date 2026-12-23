@@ -11,6 +11,7 @@ import type { OidcClient } from './auth/oidc.js';
 import type { Env } from './config/env.js';
 import { startIndexClient } from './indexer/client.js';
 import { createIndexAnswers } from './indexer/serve.js';
+import { createTitleOverrides } from './title-overrides.js';
 import { createIndexReader } from './indexer/store.js';
 import { createServices, type ServiceOptions, type Services } from './services.js';
 
@@ -124,6 +125,7 @@ export function buildApp(
     tokens: services.tokens,
     publicUrl: env.PUBLIC_URL,
     notes: client.notes,
+    overrides: createTitleOverrides(services.readDb).get,
     warmRun: () => services.metrics.warmRun(),
   });
   const https = env.PUBLIC_URL.startsWith('https://');

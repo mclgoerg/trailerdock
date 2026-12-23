@@ -46,6 +46,7 @@ const schema = z.object({
   PROFILE_CORE: z.string().default(''),
   PROFILE_SEASON_FILL: z.string().default(''),
   PROFILE_LATEST_SEASON_FIRST: z.string().default(''),
+  PROFILE_UNKNOWN_LAST_RESORT: z.string().default(''),
   PROFILE_ADDON_URLS: z.string().default(''),
   PROFILE_OUTPUT_LINKS: z.string().default(''),
   PROFILE_OUTPUT_STREAM: z.string().default(''),

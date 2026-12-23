@@ -4,6 +4,7 @@ import type { MediaType } from '../providers/types.js';
 import type { Profile } from '../settings/store.js';
 import type { Note, NoteBuffer } from './notes.js';
 import { runsFor } from './runs.js';
+import type { TitleOverrides } from '../title-overrides.js';
 import type { IndexReader } from './store.js';
 
 type ServedFrom = 'hit' | 'stale' | 'settings' | 'computed' | 'miss';
@@ -23,6 +24,8 @@ export interface ServeDeps {
   tokens: { compute: Parameters<typeof buildAnswer>[0]['tokens']['compute'] };
   publicUrl: string;
   notes: NoteBuffer;
+  /** A person's pins, hides and allows for a title (read only when an answer is computed because none is published yet). */
+  overrides?: (profileId: string, imdbId: string, type: MediaType) => TitleOverrides;
   /** True inside a warm run (the metrics classification). */
   warmRun: () => boolean;
   now?: () => number;
@@ -99,6 +102,7 @@ export function createIndexAnswers(deps: ServeDeps) {
           poster: info?.poster,
           released: info?.released,
           hasIds: info?.hasIds,
+          overrides: deps.overrides?.(profile.id, imdbId, type),
           publicUrl: deps.publicUrl,
           tokens: deps.tokens,
           now: t,

@@ -61,6 +61,11 @@ export const settingsSchema = z
     fillMissingSeasons: z.boolean().default(true),
     /** Series: spoiler-safe order (series-level and season 1 first, then ascending) unless this is set. */
     latestSeasonFirst: z.boolean().default(false),
+    /**
+     * A title that would have no trailer at all gets one trailer whose audio language no source states (named `??`), instead of
+     * an empty answer. Off by default; a title can allow it on its own (`title_overrides`).
+     */
+    unknownLanguageLastResort: z.boolean().default(false),
     /** Generic Stremio trailer addons (manifest or base URLs). */
     addonUrls: z.array(httpsUrl).max(5).default([]),
     output: z

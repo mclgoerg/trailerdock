@@ -14,6 +14,8 @@ export type ToIndexer =
   | { t: 'metrics'; batch: MetricsBatch }
   | { t: 'profile'; profileId: string }
   | { t: 'refetch'; imdbId: string; type: MediaType }
+  /** A person changed a title's pin, hide or allow: its answer is rebuilt from the stored candidates. */
+  | { t: 'title'; profileId: string; imdbId: string; type: MediaType }
   /** Tokens that were played since the last message: their `last_used` is written here, not on the serving thread. */
   | { t: 'touch'; ids: string[] }
   | { t: 'idmap-refresh' }
@@ -46,6 +48,8 @@ export interface IndexClient {
   profileChanged(profileId: string): void;
   /** Something a title's ids depend on changed (an Apple id override): every profile's answer is fetched again, as a click. */
   refetch(imdbId: string, type: MediaType): void;
+  /** A title's overrides changed: that one answer is rebuilt locally in the background (no upstream request). */
+  titleChanged(profileId: string, imdbId: string, type: MediaType): void;
   /** Tokens that `/hls` and `/play` resolved: the indexer thread records their use. */
   touchTokens(ids: string[]): void;
   /** Checks the id map source now (admin button); the indexer thread does the download and the swap. */
@@ -84,6 +88,7 @@ export function handleMessage(
     else if (msg.t === 'refetch')
       for (const profile of services.profiles.list())
         services.scheduler.enqueue(profile.id, msg.imdbId, msg.type, PRIORITY.click);
+    else if (msg.t === 'title') indexer.republishTitle(msg.profileId, msg.imdbId, msg.type);
     else if (msg.t === 'touch') services.tokens.touch(msg.ids);
     else if (msg.t === 'idmap-refresh') {
       if (services.idMap.running()) log('id map: a refresh is already running');
@@ -132,6 +137,8 @@ export function startIndexClient(
       profileChanged: (profileId) => void indexer.republishProfile(profileId),
       refetch: (imdbId, type) =>
         handleMessage(indexer, services, { t: 'refetch', imdbId, type }, options.log),
+      titleChanged: (profileId, imdbId, type) =>
+        handleMessage(indexer, services, { t: 'title', profileId, imdbId, type }, options.log),
       touchTokens: (ids) => handleMessage(indexer, services, { t: 'touch', ids }, options.log),
       refreshIdMap: () => handleMessage(indexer, services, { t: 'idmap-refresh' }, options.log),
       stats: () => ({
@@ -194,6 +201,7 @@ export function startIndexClient(
     sendMetrics: (batch) => safePost({ t: 'metrics', batch }),
     profileChanged: (profileId) => safePost({ t: 'profile', profileId }),
     refetch: (imdbId, type) => safePost({ t: 'refetch', imdbId, type }),
+    titleChanged: (profileId, imdbId, type) => safePost({ t: 'title', profileId, imdbId, type }),
     touchTokens: (ids) => safePost({ t: 'touch', ids }),
     refreshIdMap: () => safePost({ t: 'idmap-refresh' }),
     stats: () => snapshot,

@@ -1,5 +1,13 @@
 import type { Quality } from '../hls/rewrite.js';
 import type { AudioInfo, Candidate, MediaType } from '../providers/types.js';
+import {
+  candidateKey,
+  HIDDEN_REASON,
+  listable,
+  pickLastResort,
+  UNKNOWN_LANGUAGE,
+  type Curation,
+} from './curation.js';
 import { mergeInto, sameTrailer } from './dedupe.js';
 import { parseLabel, type SourceLabel } from './label.js';
 import { matchLanguage, matchRank, type LangMatch } from './language.js';
@@ -30,9 +38,11 @@ export interface SelectionSettings {
    * languages (independent of `fallbackEnabled`, which still decides a series with no preferred trailer at all).
    */
   fillMissingSeasons?: boolean;
+  /** A title that would have no trailer gets one whose audio language no source states (`unknownLanguage` in the answer). */
+  unknownLanguageLastResort?: boolean;
 }
 
-interface Qualified {
+export interface Qualified {
   index: number;
   candidate: Candidate;
   languageIndex: number;
@@ -40,6 +50,10 @@ interface Qualified {
   evidence: SelectedItem['evidence'];
   mode: DeliveryMode;
   height?: number;
+  /** The language to list it under when it is none of the wanted ones (a pin, the last resort). */
+  language?: string;
+  /** Why it is listed although the normal rules would not (shown in the decision log). */
+  note?: string;
 }
 
 type Verdict = { qualified: Qualified } | { reason: string };
@@ -290,6 +304,7 @@ export function selectTrailers(
   candidates: Candidate[],
   settings: SelectionSettings,
   type?: MediaType,
+  curation?: Curation,
 ): SelectionResult {
   const fill = type === 'series' && settings.fillMissingSeasons === true;
   const original = fill ? candidates.find((c) => c.originalLanguage)?.originalLanguage : undefined;
@@ -308,7 +323,12 @@ export function selectTrailers(
   const qualified: Qualified[] = [];
   let youtubeHit = false;
 
+  const hidden = new Set(curation?.hidden);
   for (const [index, candidate] of candidates.entries()) {
+    if (hidden.has(candidateKey(candidate))) {
+      reasons.set(index, HIDDEN_REASON);
+      continue;
+    }
     const verdict = classify(index, candidate, wanted, classifying);
     if ('qualified' in verdict) {
       qualified.push(verdict.qualified);
@@ -415,19 +435,70 @@ export function selectTrailers(
     keptCandidates.set(q.index, q.candidate);
   }
 
-  const limited =
+  const chosen =
     type === 'series' ? perSeason(kept, labels, settings, reasons, filling) : limit(kept, settings, reasons);
 
+  // What a person decided comes last, so the rules above stay as they are: the pinned trailer goes first (taking a slot),
+  // and an empty answer may get the one trailer whose language is unknown.
+  const cap =
+    type === 'series' ? (settings.maxTrailersSeries ?? DEFAULT_MAX_TRAILERS_SERIES) : settings.maxTrailers;
+  const pin = curation?.pin && !hidden.has(curation.pin) ? curation.pin : undefined;
+  let limited = chosen;
+  if (pin) {
+    const kept = chosen.find((q) => candidateKey(q.candidate) === pin);
+    const stored = candidates.flatMap((c, index) => (c.url && candidateKey(c) === pin ? [index] : []));
+    const first = kept ?? qualified.find((q) => stored.includes(q.index));
+    const entry =
+      first ??
+      (stored.length
+        ? (() => {
+            const verdict = classify(stored[0]!, candidates[stored[0]!]!, wanted, {
+              ...settings,
+              fallbackEnabled: true,
+            });
+            return 'qualified' in verdict
+              ? verdict.qualified
+              : listable(stored[0]!, candidates[stored[0]!]!, wanted.length);
+          })()
+        : undefined);
+    if (entry) {
+      const rest = chosen.filter((q) => q !== kept);
+      for (const q of rest.slice(cap - 1))
+        reasons.set(q.index, 'over limit (a pinned trailer took the slot)');
+      limited = [{ ...entry, note: 'pinned by you' }, ...rest.slice(0, cap - 1)];
+    }
+  }
+  if (!limited.length && (settings.unknownLanguageLastResort || curation?.allowUnknown)) {
+    const index = pickLastResort(
+      candidates,
+      (i) => hidden.has(candidateKey(candidates[i]!)),
+      settings.preferredQuality,
+      type === 'series',
+    );
+    if (index !== undefined)
+      limited = [
+        {
+          ...listable(index, candidates[index]!, wanted.length),
+          note: 'last resort: no source states the language',
+        },
+      ];
+  }
+
+  const labelOf = (q: Qualified): SourceLabel => labels.get(q.index) ?? parseLabel(q.candidate.title);
+  // The last resort does not fill seasons: an unknown-language trailer is listed for the title, whatever its title says.
+  const seasonIn = (q: Qualified): number | undefined =>
+    q.evidence === 'unknown' ? undefined : type === 'series' ? labelOf(q).season : undefined;
   const selected: SelectedItem[] = limited.map((q, i) => ({
-    candidate: keptCandidates.get(q.index)!,
+    candidate: keptCandidates.get(q.index) ?? q.candidate,
     n: i + 1,
     mode: q.mode,
-    language: wanted[q.languageIndex]!,
+    language: q.language ?? wanted[q.languageIndex]!,
     languageIndex: q.languageIndex,
     evidence: q.evidence,
     height: q.height,
     fallback: q.languageIndex > 0,
-    label: itemLabel(labels.get(q.index)!, seasonOf(q)),
+    label: itemLabel(labelOf(q), seasonIn(q)),
+    ...(q.note ? { note: q.note } : {}),
   }));
 
   const selectedByIndex = new Map(limited.map((q, i) => [q.index, selected[i]!]));
@@ -437,7 +508,14 @@ export function selectTrailers(
       candidateId: candidate.id,
       providerId: candidate.providerId,
       result: item
-        ? { decision: 'selected', n: item.n, mode: item.mode, language: item.language, height: item.height }
+        ? {
+            decision: 'selected',
+            n: item.n,
+            mode: item.mode,
+            language: item.language,
+            height: item.height,
+            ...(item.note ? { note: item.note } : {}),
+          }
         : { decision: 'dropped', reason: reasons.get(index) ?? 'not selected' },
     };
   });
@@ -446,7 +524,9 @@ export function selectTrailers(
   const resultClass: ResultClass = selected.length
     ? selected.some((s) => !s.fallback)
       ? 'preferred'
-      : 'fallback'
+      : selected.every((s) => s.evidence === 'unknown')
+        ? 'language-unknown'
+        : 'fallback'
     : youtubeHit
       ? 'youtube-only'
       : 'none';

@@ -1,5 +1,6 @@
 import type { Db } from './db/index.js';
 import type { Candidate } from './providers/types.js';
+import { createTitleOverrides } from './title-overrides.js';
 
 /** Why a title is on the Gaps list: the none-reason, refined by what the stored provider answers hold. */
 export type GapKind =
@@ -37,6 +38,8 @@ export interface GapItem {
   asked: number;
   lastTs: number;
   candidates: GapSummary;
+  /** The title allows the unknown-language last resort on its own (`title_overrides`); the profile switch is `GapsReport.lastResort`. */
+  allowUnknown: boolean;
 }
 
 const TOP = 3;
@@ -89,6 +92,8 @@ export function gapKind(reason: string, summary: GapSummary, onlyUnknownAudio: b
 
 export interface GapsReport {
   profileId: string;
+  /** The profile's "Last resort: language unknown" switch: every title may then be served with a trailer of unknown language. */
+  lastResort: boolean;
   /** Titles of this profile's published answers, and how many have no trailer. */
   index: { titles: number; withoutTrailer: number };
   items: GapItem[];
@@ -119,6 +124,7 @@ export function createGaps({ db, now = () => Date.now() }: { db: Db; now?: () =>
      FROM muted_titles m LEFT JOIN none_titles n ON n.profile_id = m.profile_id AND n.imdb_id = m.imdb_id AND n.type = m.type
      WHERE m.profile_id = ? ORDER BY m.muted_at DESC LIMIT ?`,
   );
+  const overrides = createTitleOverrides(db);
   const indexTitles = db.prepare(
     'SELECT COUNT(*) AS titles, COALESCE(SUM(trailers = 0), 0) AS bare FROM idx_answers WHERE profile_id = ?',
   );
@@ -142,8 +148,9 @@ export function createGaps({ db, now = () => Date.now() }: { db: Db; now?: () =>
   }
 
   return {
-    report(profileId: string, days: number): GapsReport {
-      type Row = Omit<GapItem, 'kind' | 'candidates' | 'asked'> & { n: number };
+    report(profileId: string, days: number, lastResort = false): GapsReport {
+      type Row = Omit<GapItem, 'kind' | 'candidates' | 'asked' | 'allowUnknown'> & { n: number };
+      const allowed = overrides.allowedUnknown(profileId);
       const toItem = ({ n, ...r }: Row): GapItem => {
         const { summary, onlyUnknownAudio } = summaryOf(r.imdbId, r.type);
         return {
@@ -152,6 +159,7 @@ export function createGaps({ db, now = () => Date.now() }: { db: Db; now?: () =>
           lastTs: Number(r.lastTs),
           kind: gapKind(r.reason, summary, onlyUnknownAudio),
           candidates: summary,
+          allowUnknown: allowed.has(`${r.type}:${r.imdbId}`),
         };
       };
       const items = (asked.all(profileId, now() - days * 86400_000, LIMIT) as unknown as Row[]).map(toItem);
@@ -161,6 +169,7 @@ export function createGaps({ db, now = () => Date.now() }: { db: Db; now?: () =>
       const idx = indexTitles.get(profileId) as { titles: number; bare: number };
       return {
         profileId,
+        lastResort,
         index: { titles: Number(idx.titles), withoutTrailer: Number(idx.bare) },
         items,
         counts,

@@ -7,6 +7,7 @@ import { classifyNone, type NoneReason } from './insights.js';
 import { redactUrl } from './log/redact.js';
 import type { Candidate } from './providers/types.js';
 import { selectTrailers } from './selection/select.js';
+import type { TitleOverrides } from './title-overrides.js';
 import type { ResultClass } from './selection/types.js';
 import type { Settings } from './settings/schema.js';
 import { lifetimeFor, stageOf } from './ttl.js';
@@ -59,6 +60,7 @@ export function fingerprint(settings: Settings, publicUrl: string): string {
         settings.addonUrls,
         [...coreProviders(settings)].sort(),
         publicUrl.replace(/\/+$/, ''),
+        settings.unknownLanguageLastResort,
       ]),
     )
     .digest('hex')
@@ -90,6 +92,8 @@ export interface AnswerInput {
   note?: string;
   /** A fetch made for this build: how long the ids took, the total and whether the answer came from the cache. */
   timing?: { idsMs?: number; totalMs: number; cache: 'hit' | 'miss' | 'stale' };
+  /** What a person pinned, hid or allowed for this title and profile. */
+  overrides?: TitleOverrides;
   /** Only the items are wanted (the request path): no history record, no decision log. */
   lean?: boolean;
 }
@@ -143,7 +147,7 @@ export function buildAnswer(input: AnswerInput): BuiltAnswer {
     };
   });
   const candidates: Candidate[] = input.runs.flatMap((run) => run.outcome?.candidates ?? []);
-  const selection = selectTrailers(candidates, settings, type);
+  const selection = selectTrailers(candidates, settings, type, input.overrides);
 
   // A direct URL that carries a credential is served through our own stable `/play/<token>`.
   const toPlay = (item: (typeof selection.selected)[number]) => {
@@ -212,6 +216,7 @@ export function buildAnswer(input: AnswerInput): BuiltAnswer {
   let result: ResultClass = selection.resultClass;
   if ((result === 'none' || result === 'youtube-only') && anyFailed) result = 'provider-error';
   const noTrailer = ['none', 'youtube-only', 'partial', 'provider-error'].includes(result);
+  const unknownOnly = result === 'language-unknown';
 
   const merged = new Map(selection.selected.map((s) => [s.candidate.id, s.candidate]));
   const candidateRecords: CandidateRecord[] = candidates.map((candidate, i) => ({
@@ -294,14 +299,16 @@ export function buildAnswer(input: AnswerInput): BuiltAnswer {
     record,
     items,
     result,
-    reason: noTrailer
-      ? classifyNone({
-          result,
-          hasIds: input.hasIds ?? true,
-          providers,
-          candidates: candidateRecords,
-        })
-      : '',
+    reason: unknownOnly
+      ? 'language_unknown'
+      : noTrailer
+        ? classifyNone({
+            result,
+            hasIds: input.hasIds ?? true,
+            providers,
+            candidates: candidateRecords,
+          })
+        : '',
     provisional,
     optionalSkipped,
     freshUntil,

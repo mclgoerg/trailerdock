@@ -19,10 +19,13 @@ export interface SelectedItem {
   language: string;
   /** Index into the wanted languages (0 = preferred). */
   languageIndex: number;
-  evidence: 'track' | 'label' | 'url-code' | 'provider-default' | 'market-code';
+  /** `unknown`: no source states the language (the last resort, or a pinned trailer of that kind). */
+  evidence: 'track' | 'label' | 'url-code' | 'provider-default' | 'market-code' | 'unknown';
   /** Effective nominal height; for trimmed HLS the cap applied. */
   height?: number;
   fallback: boolean;
+  /** Why it is listed when the normal rules would not have (a pin, the last resort). */
+  note?: string;
   /** Kind, number and (series only) season read from the source title. */
   label: SourceLabel;
 }
@@ -35,6 +38,8 @@ export type Decision =
       language: string;
       /** Height of what is delivered: a trimmed master is capped at the preferred quality. */
       height?: number;
+      /** Why a trailer is there when the normal rules would not have put it there (a pin, the last resort). */
+      note?: string;
     }
   | { decision: 'dropped'; reason: string };
 
@@ -45,11 +50,19 @@ export interface DecisionEntry {
   result: Decision;
 }
 
-export type ResultClass = 'preferred' | 'fallback' | 'youtube-only' | 'none' | 'provider-error' | 'partial';
+export type ResultClass =
+  | 'preferred'
+  | 'fallback'
+  /** Every trailer is one no source states the language of (the last resort, or a pin of such a trailer). */
+  | 'language-unknown'
+  | 'youtube-only'
+  | 'none'
+  | 'provider-error'
+  | 'partial';
 
 export interface SelectionResult {
   selected: SelectedItem[];
   decisions: DecisionEntry[];
   /** Selection-level class: preferred, fallback, youtube-only or none. The resolver adds error/partial. */
-  resultClass: Extract<ResultClass, 'preferred' | 'fallback' | 'youtube-only' | 'none'>;
+  resultClass: Extract<ResultClass, 'preferred' | 'fallback' | 'language-unknown' | 'youtube-only' | 'none'>;
 }
