@@ -389,6 +389,16 @@ const MIGRATIONS: string[] = [
   -- next to the provisional share (which only core providers cause); the previous image's inserts name their columns and still work
   ALTER TABLE idx_answers ADD COLUMN optional_skipped INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  -- titles a person muted per profile: they stay out of the Insights gap lists (nothing else reads this table)
+  CREATE TABLE muted_titles (
+    profile_id TEXT NOT NULL,
+    imdb_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    muted_at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, imdb_id, type)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(path: string): Db {

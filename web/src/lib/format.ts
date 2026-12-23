@@ -262,7 +262,7 @@ export function resultSummary(results: Record<string, number>): string {
   return Object.entries(results)
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1])
-    .map(([k, n]) => `${n} ${k.replace('-', ' ')}`)
+    .map(([k, n]) => `${n.toLocaleString('en-US')} ${k.replace('-', ' ')}`)
     .join(' · ');
 }
 
@@ -270,4 +270,10 @@ export function resultSummary(results: Record<string, number>): string {
 export function coverageShare(results: Record<string, number>): number | null {
   const total = Object.values(results).reduce((a, b) => a + b, 0);
   return total ? ((results['preferred'] ?? 0) + (results['fallback'] ?? 0)) / total : null;
+}
+
+/** Share of `preferred` alone in a tally (the trailer starts in the profile's preferred language), or null. */
+export function preferredShare(results: Record<string, number>): number | null {
+  const total = Object.values(results).reduce((a, b) => a + b, 0);
+  return total ? (results['preferred'] ?? 0) / total : null;
 }

@@ -1,3 +1,4 @@
+import type { GapsReport } from './gaps';
 import type {
   AddonStat,
   InsightsReport,
@@ -85,5 +86,10 @@ export const api = {
   setOverride: (o: Override) =>
     call<Override>('PUT', `/api/overrides/${o.imdbId}`, { appleId: o.appleId, kind: o.kind }),
   deleteOverride: (imdbId: string) => call<void>('DELETE', `/api/overrides/${imdbId}`),
+  gaps: (range: string) => call<GapsReport>('GET', `/api/gaps?range=${range}`),
+  muteTitle: (g: { profileId: string; type: string; imdbId: string }) =>
+    call<void>('PUT', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
+  unmuteTitle: (g: { profileId: string; type: string; imdbId: string }) =>
+    call<void>('DELETE', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
   logUrl: (id: string) => `/api/requests/${id}/log.txt`,
 };
