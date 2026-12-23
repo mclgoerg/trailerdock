@@ -1,5 +1,5 @@
 /** `/title/:type/:imdbId`: one indexed title, with what is served, what was found and left out, and the index facts. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   badgeName,
   ClientList,
@@ -15,7 +15,7 @@ import { api, type ApiError } from '../lib/api';
 import { absoluteTime, NONE_REASON_LABEL, relativeTime, whySentence } from '../lib/format';
 import { languageName } from '../lib/lang';
 import { backdropUrl, logoUrl } from '../lib/media';
-import { dateSpan, nextCheck, plainReason, shortDate } from '../lib/title';
+import { ALL_HIDDEN, dateSpan, nextCheck, nothingFound, plainReason, shortDate } from '../lib/title';
 import type { ServedAnswer, TitleInfo } from '../lib/types';
 import { Link } from '../router';
 
@@ -56,7 +56,7 @@ function FoundRow({
         <b>{f.title ?? (f.gone ? 'A trailer the index no longer holds' : 'Trailer')}</b>
         <small>{[f.source, language, f.height ? `${f.height}p` : ''].filter(Boolean).join(' · ')}</small>
         <small>
-          {f.used && <em>Added by you{f.reason ? '. ' : ''}</em>}
+          {f.used && !f.reason && <em>Added by you</em>}
           {f.reason && plainReason(f.reason, f.language)}
         </small>
       </div>
@@ -156,9 +156,14 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
   const [logoBroken, setLogoBroken] = useState(false);
   const [heroBroken, setHeroBroken] = useState(false);
 
+  // What comes back for a profile that is no longer selected is dropped.
+  const selected = useRef(profileId);
+  selected.current = profileId;
+
   const load = useCallback(async () => {
     const next = await api.title(type, imdbId, profileId);
     const now = await api.answer(type, imdbId, next.profileId).catch(() => undefined);
+    if (selected.current !== profileId) return undefined;
     setInfo(next);
     setServed(now);
     return { info: next, served: now };
@@ -167,8 +172,9 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
   useEffect(() => {
     let live = true;
     load()
-      .then(async ({ info: i }) => {
-        const watch = await api.watch(type, imdbId, i.profileId).catch(() => undefined);
+      .then(async (loaded) => {
+        if (!loaded) return;
+        const watch = await api.watch(type, imdbId, loaded.info.profileId).catch(() => undefined);
         if (live) setWatching(watch?.watching);
       })
       .catch((e: ApiError) => {
@@ -182,8 +188,16 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
   const target = info && { type, imdbId, profileId: info.profileId };
   /** A pin, hide or mark also changes what is left unused. */
   const { curating, curate, curateTile, unhide } = useCurate(target, (next) => {
+    const stale = () => !!selected.current && selected.current !== next.profileId;
+    if (stale()) return;
     setServed(next);
-    if (next.current) void api.title(type, imdbId, next.profileId).then(setInfo, () => {});
+    if (next.current)
+      void api.title(type, imdbId, next.profileId).then(
+        (i) => {
+          if (!stale()) setInfo(i);
+        },
+        () => {},
+      );
   });
 
   if (error) {
@@ -206,12 +220,22 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
   const hidden = served?.overrides.hidden ?? [];
   const unused = info.found.filter((f) => !f.used).length;
 
-  /** The list is read at once as well: a title without a published answer has nothing to wait for. */
-  const mark = (run: () => Promise<void>, done: string) =>
-    void curate(async () => {
-      await run();
-      await load();
-    }, done);
+  /**
+   * The list is read at once as well: a title without a published answer has nothing to wait for, and it says whether a
+   * marked trailer found a place.
+   */
+  const mark = (key: string, on: boolean) => {
+    let full = false;
+    void curate(
+      async () => {
+        await (on ? api.setTitleMark(target, key, 'use') : api.clearTitleMark(target, key, 'use'));
+        const loaded = await load();
+        full = !!loaded?.info.found.find((f) => f.key === key)?.reason;
+      },
+      () =>
+        !on ? 'No longer used' : full ? 'Marked, but the list is full' : 'Added: it plays after the others',
+    );
+  };
 
   async function refresh() {
     setAsking(true);
@@ -223,7 +247,8 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
       for (let attempt = 0; attempt < 10; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
         const next = await load();
-        if (next.served?.builtAt !== before.built || next.info.facts.checkedTo !== before.checked) break;
+        if (!next || next.served?.builtAt !== before.built || next.info.facts.checkedTo !== before.checked)
+          break;
       }
     } catch (e) {
       toast((e as ApiError).message);
@@ -246,25 +271,27 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
     ? 'This title is not in your index yet. It is added when your client asks for it, or ask the sources now.'
     : !served
       ? 'The sources have been asked, but no answer is published for this profile yet.'
-      : !first && NONE_REASON_LABEL[served.reason]
-        ? `${NONE_REASON_LABEL[served.reason]}.`
-        : whySentence({
-            result: served.result,
-            wanted: languageName(served.settings.preferredLanguage.split('-')[0]!),
-            chosen: first && {
-              language: badgeName(first.badge),
-              provider: first.source,
-              height: first.height,
-            },
-            items: shown.map((s) => ({
-              language: badgeName(s.badge),
-              preferred: s.preferred,
-              season: s.season,
-              provider: s.source,
-            })),
-            latestSeasonFirst: served.settings.latestSeasonFirst,
-            fallbackEnabled: served.settings.fallbackEnabled,
-          });
+      : !first && hidden.length
+        ? ALL_HIDDEN
+        : !first && NONE_REASON_LABEL[served.reason]
+          ? `${NONE_REASON_LABEL[served.reason]}.`
+          : whySentence({
+              result: served.result,
+              wanted: languageName(served.settings.preferredLanguage.split('-')[0]!),
+              chosen: first && {
+                language: badgeName(first.badge),
+                provider: first.source,
+                height: first.height,
+              },
+              items: shown.map((s) => ({
+                language: badgeName(s.badge),
+                preferred: s.preferred,
+                season: s.season,
+                provider: s.source,
+              })),
+              latestSeasonFirst: served.settings.latestSeasonFirst,
+              fallbackEnabled: served.settings.fallbackEnabled,
+            });
 
   return (
     <>
@@ -378,21 +405,13 @@ export function TitlePage({ type, imdbId }: { type: 'movie' | 'series'; imdbId: 
                     key={f.key}
                     f={f}
                     busy={curating}
-                    onUse={() =>
-                      mark(() => api.setTitleMark(target, f.key, 'use'), 'Added: it plays after the others')
-                    }
-                    onUndo={() => mark(() => api.clearTitleMark(target, f.key, 'use'), 'No longer used')}
+                    onUse={() => mark(f.key, true)}
+                    onUndo={() => mark(f.key, false)}
                   />
                 ))}
               </ul>
             ) : (
-              <p className="muted">
-                {!info.indexed
-                  ? 'Nothing has been looked up yet.'
-                  : shown.length
-                    ? 'Everything the sources have is in the list above.'
-                    : 'The sources have no trailer for this title.'}
-              </p>
+              <p className="muted">{nothingFound(info.indexed, shown.length, hidden.length)}</p>
             )}
             {!all && info.found.length > FOUND_SHOWN && (
               <button type="button" className="btn quiet t-more" onClick={() => setAll(true)}>

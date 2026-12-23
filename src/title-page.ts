@@ -13,6 +13,9 @@ import { selectTrailers } from './selection/select.js';
 import type { Settings } from './settings/schema.js';
 import type { TitleOverrides } from './title-overrides.js';
 
+/** A marked trailer of a source the profile does not use now, or stored for other languages. */
+export const NOT_ASKED_REASON = 'source is off or was asked for other languages';
+
 export interface FoundTrailer {
   key: string;
   title: string | null;
@@ -27,20 +30,21 @@ export interface FoundTrailer {
   used: boolean;
   /** Why the rules leave it out (the selection's words); null when it is in the answer. */
   reason: string | null;
-  /** Marked, but the stored candidates no longer hold it. */
+  /** Marked, but no stored answer of any source holds it any more. */
   gone?: boolean;
 }
 
 /**
  * Every trailer the index holds that the rules do not serve, one row per file, plus the marked ones (so a mark can be
  * taken back where it was set). Hidden trailers have their own list. The order is the stored one, so a mark does not move a
- * row.
+ * row. `stored` is everything the index holds for the title, also from sources and languages the profile does not use now.
  */
 export function foundTrailers(
   candidates: Candidate[],
   settings: Settings,
   type: MediaType,
   overrides: TitleOverrides,
+  stored: Candidate[] = candidates,
 ): FoundTrailer[] {
   const { decisions } = selectTrailers(candidates, settings, type, overrides);
   const served = new Set<string>();
@@ -58,35 +62,41 @@ export function foundTrailers(
   }
   const used = new Set(overrides.use);
   const hidden = new Set(overrides.hidden);
+  const row = (key: string, c: Candidate, reason: string | null): FoundTrailer => ({
+    key,
+    title: c.title ?? null,
+    source: c.sourceLabel ?? c.providerId,
+    language: listable(0, c, 0).language ?? null,
+    height: c.height ?? null,
+    thumbnail: c.thumbnail ?? null,
+    playable: !!c.url,
+    used: used.has(key),
+    reason,
+  });
   const rows: FoundTrailer[] = [];
   for (const [key, c] of first) {
     if (hidden.has(key) || (served.has(key) && !used.has(key))) continue;
-    rows.push({
-      key,
-      title: c.title ?? null,
-      source: c.sourceLabel ?? c.providerId,
-      language: listable(0, c, 0).language ?? null,
-      height: c.height ?? null,
-      thumbnail: c.thumbnail ?? null,
-      playable: !!c.url,
-      used: used.has(key),
-      reason: served.has(key) ? null : (reasons.get(key) ?? null),
-    });
+    rows.push(row(key, c, served.has(key) ? null : (reasons.get(key) ?? null)));
   }
   for (const key of used) {
     if (first.has(key) || hidden.has(key)) continue;
-    rows.push({
-      key,
-      title: null,
-      source: null,
-      language: null,
-      height: null,
-      thumbnail: null,
-      playable: false,
-      used: true,
-      reason: null,
-      gone: true,
-    });
+    const elsewhere = stored.find((c) => candidateKey(c) === key);
+    rows.push(
+      elsewhere
+        ? row(key, elsewhere, NOT_ASKED_REASON)
+        : {
+            key,
+            title: null,
+            source: null,
+            language: null,
+            height: null,
+            thumbnail: null,
+            playable: false,
+            used: true,
+            reason: null,
+            gone: true,
+          },
+    );
   }
   return rows;
 }
@@ -101,8 +111,9 @@ export function createTitlePage(db: Db, registry: Pick<Registry, 'providers'>) {
   const freshUntil = db.prepare(
     'SELECT fresh_until FROM idx_answers WHERE profile_id = ? AND imdb_id = ? AND type = ?',
   );
+  // By IMDb id alone (it names one title): the type is not in the index, and reading it would load each wide history row.
   const requests = db.prepare(
-    'SELECT id, ts, result FROM requests WHERE profile_id = ? AND imdb_id = ? AND type = ? AND queued = 0 ORDER BY ts DESC LIMIT 20',
+    'SELECT id, ts, result FROM requests WHERE profile_id = ? AND imdb_id = ? AND queued = 0 ORDER BY ts DESC LIMIT 20',
   );
 
   return {
@@ -141,13 +152,21 @@ export function createTitlePage(db: Db, registry: Pick<Registry, 'providers'>) {
           freshUntil: fresh ? Number(fresh.fresh_until) : null,
           queued: !!queued.get(...key),
         },
-        found: foundTrailers(candidates, profile.settings, type, overrides),
+        found: foundTrailers(
+          candidates,
+          profile.settings,
+          type,
+          overrides,
+          rows.flatMap((r) => r.outcome.candidates),
+        ),
         used: overrides.use ?? [],
-        requests: (requests.all(...key) as { id: string; ts: number; result: string }[]).map((r) => ({
-          id: r.id,
-          ts: Number(r.ts),
-          result: r.result,
-        })),
+        requests: (requests.all(profile.id, imdbId) as { id: string; ts: number; result: string }[]).map(
+          (r) => ({
+            id: r.id,
+            ts: Number(r.ts),
+            result: r.result,
+          }),
+        ),
       };
     },
   };

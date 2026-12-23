@@ -6,6 +6,7 @@ import {
   hiddenTwin,
   listable,
   pickLastResort,
+  NO_PLACE_REASON,
   USED_NOTE,
   type Curation,
 } from './curation.js';
@@ -516,24 +517,30 @@ export function selectTrailers(
   }
 
   // "Use it anyway" comes after everything else, so an answer without it is what it was: the trailer goes behind the others
-  // and, when the list is full, takes the place of the last one. Hide wins over it.
+  // and, when the list is full, takes the place of the last one, never of the first. Hide wins over it.
   const use = (curation?.use ?? []).filter((key) => !hidden.has(key));
   if (use.length) {
     const listed = new Set(limited.map((q) => candidateKey(q.candidate)));
     const added: Qualified[] = [];
     for (const key of use) {
       if (listed.has(key)) continue;
-      const index = candidates.findIndex((c) => !!c.url && candidateKey(c) === key);
-      if (index < 0) continue;
+      const matches = candidates.flatMap((c, i) => (c.url && candidateKey(c) === key ? [i] : []));
+      // Another source may list the same file with a usable label: that copy goes in, as for a pin.
+      const index = matches.find((i) => qualified.some((q) => q.index === i)) ?? matches[0];
+      if (index === undefined) continue;
       const verdict = classify(index, candidates[index]!, wanted, { ...settings, fallbackEnabled: true });
       const entry =
         qualified.find((q) => q.index === index) ??
         ('qualified' in verdict ? verdict.qualified : listable(index, candidates[index]!, wanted.length));
       added.push({ ...entry, note: USED_NOTE });
     }
-    // More marks than places: the newest ones count. A pinned trailer keeps its place.
-    const pinnedFirst = limited[0]?.note === 'pinned by you' ? 1 : 0;
-    const extra = added.slice(Math.max(0, added.length - (cap - pinnedFirst)));
+    // More marks than places: the newest ones count. What plays first (a pin or the best regular trailer) stays.
+    const room = cap - (limited.length ? 1 : 0);
+    const extra = added.slice(Math.max(0, added.length - room));
+    for (const q of added.slice(0, added.length - extra.length)) {
+      const key = candidateKey(q.candidate);
+      for (const [i, c] of candidates.entries()) if (candidateKey(c) === key) reasons.set(i, NO_PLACE_REASON);
+    }
     for (const q of limited.slice(cap - extra.length))
       reasons.set(q.index, 'over limit (a trailer you added took the slot)');
     limited = [...limited.slice(0, cap - extra.length), ...extra];

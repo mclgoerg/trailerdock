@@ -35,6 +35,8 @@ export interface Curation {
 }
 
 export const USED_NOTE = 'used anyway';
+/** Why a marked trailer is not served: the title page tells it apart from a rule that dropped it. */
+export const NO_PLACE_REASON = 'over limit (no place left for an added trailer)';
 
 /** No audio track at all, or none with evidence: the trailer's language is not stated anywhere. */
 export const statesNoLanguage = (audio: AudioInfo[]): boolean =>

@@ -33,6 +33,11 @@ const REASONS: [RegExp, (m: RegExpExecArray, own: string) => string][] = [
   [/^season (\d+) already has a fill trailer/, (m) => `Season ${m[1]} already has one`],
   [/^over limit \(maxTrailers\w*=(\d+)\)/, (m) => `The list is full (${m[1]} trailers)`],
   [/^over limit \(a pinned/, () => 'The pinned trailer took its place'],
+  [
+    /^over limit \(no place left/,
+    () => 'Marked, but the list is full. Hide one, or allow more trailers in Settings',
+  ],
+  [/^source is off/, () => 'Marked, but its source is off or was asked for other languages'],
   [/^over limit \(a trailer you added/, () => 'A trailer you added took its place'],
   [
     /^(?:season (\d+)|series) already has a trailer, no free slot/,
@@ -77,4 +82,21 @@ export function nextCheck(
   if (facts.nextRefresh) return facts.nextRefresh <= now ? 'Due now' : day(facts.nextRefresh, now);
   if (!facts.freshUntil) return 'At the next request';
   return facts.freshUntil <= now ? 'At the next request' : `When asked after ${day(facts.freshUntil, now)}`;
+}
+
+/** Said instead of "no trailer" when the person's hides are why nothing is served. */
+export const ALL_HIDDEN = 'You hid every trailer that could be served.';
+
+/** The text of an empty "Found, not used". */
+export function nothingFound(indexed: boolean, served: number, hidden: number): string {
+  if (!indexed) return 'Nothing has been looked up yet.';
+  if (hidden) {
+    const yours = `the ${hidden === 1 ? 'one' : hidden} you hid`;
+    return served
+      ? `Everything the sources have is in the list above, or among ${yours}.`
+      : `The only trailers that could be listed here are ${yours}.`;
+  }
+  return served
+    ? 'Everything the sources have is in the list above.'
+    : 'The sources have no trailer for this title.';
 }

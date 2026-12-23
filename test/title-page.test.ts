@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/index.js';
 import type { AudioInfo, Candidate } from '../src/providers/types.js';
-import { candidateKey } from '../src/selection/curation.js';
+import { candidateKey, NO_PLACE_REASON } from '../src/selection/curation.js';
 import { selectTrailers, type SelectionSettings } from '../src/selection/select.js';
 import { createTitleMarks, MAX_MARKS } from '../src/title-marks.js';
 import {
@@ -11,9 +11,16 @@ import {
   overridesHash,
   type TitleOverrides,
 } from '../src/title-overrides.js';
-import { createTitlePage, foundTrailers } from '../src/title-page.js';
+import { createTitlePage, foundTrailers, NOT_ASKED_REASON } from '../src/title-page.js';
 import { DEFAULT_SETTINGS } from '../src/settings/schema.js';
-import { dateSpan, nextCheck, plainReason, shortDate } from '../web/src/lib/title.js';
+import {
+  ALL_HIDDEN,
+  dateSpan,
+  nextCheck,
+  nothingFound,
+  plainReason,
+  shortDate,
+} from '../web/src/lib/title.js';
 import { createApiHarness } from './helpers/config-api.js';
 
 const base: SelectionSettings = {
@@ -64,7 +71,7 @@ describe('use it anyway: selection', () => {
       decision: 'dropped',
       reason: expect.stringMatching(/you added/),
     });
-    expect(ids(selectTrailers(all, base, 'movie', use(a!, b!, c!, d!)))).toEqual([b!.id, c!.id, d!.id]);
+    expect(ids(selectTrailers(all, base, 'movie', use(a!, b!, c!, d!)))).toEqual([own[0]!.id, c!.id, d!.id]);
   });
 
   it('a pinned trailer goes first, also a used one, and keeps its place in a full list', () => {
@@ -78,6 +85,38 @@ describe('use it anyway: selection', () => {
       pin: candidateKey(own[2]!),
     });
     expect(ids(other)).toEqual([own[2]!.id, es.id]);
+    expect(other.decisions[3]!.result).toEqual({ decision: 'dropped', reason: NO_PLACE_REASON });
+  });
+
+  it('never displaces the first regular trailer: a mark without a place says so', () => {
+    const de = cand();
+    const fr = cand({ audio: audio('fr') });
+    const one = { ...base, maxTrailers: 1 };
+    const r = selectTrailers([de, fr], one, 'movie', use(fr));
+    expect(ids(r)).toEqual([de.id]);
+    expect(r.decisions[1]!.result).toEqual({ decision: 'dropped', reason: NO_PLACE_REASON });
+    // with no regular trailer the marks may fill the whole list
+    expect(ids(selectTrailers([fr], { ...one, fallbackEnabled: false }, 'movie', use(fr)))).toEqual([fr.id]);
+    // the oldest of more marks than places
+    const marks = ['fr', 'es', 'it'].map((l) => cand({ audio: audio(l) }));
+    const full = selectTrailers([de, ...marks], base, 'movie', use(...marks));
+    expect(ids(full)).toEqual([de.id, marks[1]!.id, marks[2]!.id]);
+    expect(full.decisions[1]!.result).toEqual({ decision: 'dropped', reason: NO_PLACE_REASON });
+    const found = foundTrailers(
+      [de, fr, { ...fr, id: 'copy' }],
+      { ...DEFAULT_SETTINGS, preferredLanguage: 'de-DE', maxTrailers: 1 },
+      'movie',
+      use(fr),
+    );
+    expect(found).toMatchObject([{ used: true, reason: NO_PLACE_REASON }]);
+    expect(plainReason(NO_PLACE_REASON, 'fr')).toMatch(/list is full\. Hide one/);
+  });
+
+  it('takes the copy of a file whose label counts, like a pin', () => {
+    const vague = cand({ providerId: 'trailerio', audio: audio('und', 'unknown') });
+    const stated = { ...vague, id: 'stated', providerId: 'webedia', audio: audio('en') };
+    const r = selectTrailers([cand(), vague, stated], base, 'movie', use(vague));
+    expect(r.selected.at(-1)).toMatchObject({ language: 'en', candidate: { id: 'stated' } });
   });
 
   it('hide wins over use, and a trailer without a direct URL stays out', () => {
@@ -177,6 +216,22 @@ describe('found, not used', () => {
     const found = foundTrailers([], settings, 'movie', { ...NO_OVERRIDES, use: ['k1:gone'] });
     expect(found).toMatchObject([{ key: 'k1:gone', used: true, gone: true }]);
   });
+
+  it('names a marked trailer whose source is not asked now instead of calling it gone', () => {
+    const off = cand({ title: 'Apple trailer', sourceLabel: 'Apple TV' });
+    const found = foundTrailers([], settings, 'movie', use(off), [off]);
+    expect(found).toMatchObject([
+      {
+        key: candidateKey(off),
+        title: 'Apple trailer',
+        source: 'Apple TV',
+        used: true,
+        reason: NOT_ASKED_REASON,
+      },
+    ]);
+    expect(found[0]!.gone).toBeUndefined();
+    expect(plainReason(NOT_ASKED_REASON, 'de')).toMatch(/source is off or was asked for other languages/);
+  });
 });
 
 type TitleInfo = ReturnType<ReturnType<typeof createTitlePage>['get']>;
@@ -250,14 +305,15 @@ describe('the title page API', { timeout: 20_000 }, () => {
     const world = await open();
     const marks = `/api/title-marks/${world.profileId}/movie/${ID}`;
     const unknownKey = 'k1:00000000000000000000';
+    const playable = (await page()).found.find((f) => f.playable)!.key;
     expect((await t.api('PUT', marks, { key: unknownKey, mark: 'use' })).res.statusCode).toBe(400);
     expect((await t.api('PUT', marks, { key: unknownKey, mark: 'love' })).res.statusCode).toBe(400);
     const noCsrf = await world.app.inject({
       method: 'PUT',
       url: marks,
-      payload: { key: unknownKey, mark: 'use' },
+      payload: { key: playable, mark: 'use' },
     });
-    expect(noCsrf.statusCode).toBeGreaterThanOrEqual(400);
+    expect(noCsrf.statusCode).toBe(403);
     expect((await t.api('GET', `/api/title/movie/${ID}?profile=nope`)).res.statusCode).toBe(404);
   });
 
@@ -274,6 +330,14 @@ describe('the title page API', { timeout: 20_000 }, () => {
 });
 
 describe('title page helpers', () => {
+  it('does not claim there is nothing when the person hid it', () => {
+    expect(ALL_HIDDEN).toBe('You hid every trailer that could be served.');
+    expect(nothingFound(true, 0, 2)).toBe('The only trailers that could be listed here are the 2 you hid.');
+    expect(nothingFound(true, 1, 1)).toMatch(/or among the one you hid/);
+    expect(nothingFound(true, 0, 0)).toBe('The sources have no trailer for this title.');
+    expect(nothingFound(false, 0, 0)).toBe('Nothing has been looked up yet.');
+  });
+
   it('puts the selection reasons in plain words', () => {
     expect(plainReason('language unknown (no evidence)', '??')).toBe('No source states the language');
     expect(plainReason('language fr not wanted (wanted: de-DE, en)', 'fr')).toBe(

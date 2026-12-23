@@ -197,7 +197,7 @@ export function HiddenList({
 /** Episode pages ("folge 10") may be previews that spoil the season. */
 const EPISODE_TITLE = /\b(?:folge|episode|épisode|episodio|aflevering)\s*\d+/i;
 
-/** The names as a client lists them (cut at about 28 characters, as Odin does), the play order and what to watch for. */
+/** The names as a client lists them (cut at about 28 characters), the play order and what to watch for. */
 export function ClientList({
   title,
   shown,
@@ -238,7 +238,7 @@ export function ClientList({
           )}
           {cut > 0 && (
             <li>
-              <b>Some clients, such as Odin, cut names after about 28 characters.</b>
+              <b>Some clients cut names after about 28 characters.</b>
               <small>
                 {cut} of {shown.length} {cut === 1 ? 'is' : 'are'} longer, so the source name may be cut off.
               </small>
@@ -281,11 +281,12 @@ export function useCurate(
   const toast = useToast();
   const [curating, setCurating] = useState(false);
 
-  async function curate(run: () => Promise<unknown>, done: string) {
+  /** `done` as a function is asked after the write, when the toast depends on what came of it. */
+  async function curate(run: () => Promise<unknown>, done: string | (() => string)) {
     setCurating(true);
     try {
       await run();
-      toast(done);
+      toast(typeof done === 'function' ? done() : done);
       for (let attempt = 0; attempt < 6; attempt += 1) {
         const now = await api.answer(target!.type, target!.imdbId, target!.profileId).catch(() => undefined);
         if (now) onServed(now);
