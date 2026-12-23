@@ -13,6 +13,7 @@ import type {
   Override,
   ServedAnswer,
   TitleOverridesView,
+  TitleInfo,
   Profile,
   ProviderStatus,
   RequestRecord,
@@ -165,6 +166,35 @@ export const api = {
     call<void>(
       'DELETE',
       `/api/title-overrides/${t.profileId}/${t.type}/${t.imdbId}?action=${action}${key ? `&key=${encodeURIComponent(key)}` : ''}`,
+    ),
+  title: (type: 'movie' | 'series', imdbId: string, profileId?: string) =>
+    call<TitleInfo>(
+      'GET',
+      `/api/title/${type}/${imdbId}${profileId ? `?profile=${encodeURIComponent(profileId)}` : ''}`,
+    ),
+  refreshTitle: (type: 'movie' | 'series', imdbId: string, profileId: string) =>
+    call<void>('POST', `/api/title/${type}/${imdbId}/refresh`, { profileId }),
+  /** "Use it anyway" (`use`) and its undo. */
+  setTitleMark: (t: { profileId: string; type: string; imdbId: string }, key: string, mark: 'use') =>
+    call<void>('PUT', `/api/title-marks/${t.profileId}/${t.type}/${t.imdbId}`, { key, mark }),
+  clearTitleMark: (t: { profileId: string; type: string; imdbId: string }, key: string, mark: 'use') =>
+    call<void>(
+      'DELETE',
+      `/api/title-marks/${t.profileId}/${t.type}/${t.imdbId}?key=${encodeURIComponent(key)}&mark=${mark}`,
+    ),
+  /** Undefined when this build has no watch switch (404). */
+  watch: (type: 'movie' | 'series', imdbId: string, profileId: string) =>
+    call<{ watching: boolean }>(
+      'GET',
+      `/api/watch/${type}/${imdbId}?profile=${encodeURIComponent(profileId)}`,
+    ).catch((e: ApiError) => {
+      if (e.status === 404) return undefined;
+      throw e;
+    }),
+  setWatch: (type: 'movie' | 'series', imdbId: string, profileId: string, watching: boolean) =>
+    call<void>(
+      watching ? 'PUT' : 'DELETE',
+      `/api/watch/${type}/${imdbId}?profile=${encodeURIComponent(profileId)}`,
     ),
   logUrl: (id: string) => `/api/requests/${id}/log.txt`,
 };

@@ -30,6 +30,7 @@ import { dailyCapOf, UPSTREAM_NAMES } from '../net/upstreams.js';
 import { redactDeep } from '../log/redact.js';
 import { parseImdbId } from '../resolve.js';
 import { previewAnswer } from '../preview.js';
+import { registerTitleRoutes } from './title-routes.js';
 import type { Services } from '../services.js';
 import { languageCoverage } from '../languages.js';
 import { defaultProvidersFor, optInProvidersFor } from '../providers/index.js';
@@ -965,6 +966,9 @@ export function registerApi(
       (await resolver.resolve({ profileId, imdbId, type: body.type, quiet: body.quiet })).record,
     );
   });
+
+  // ---- Title page: index facts, unused trailers, refresh and marks ----
+  registerTitleRoutes(app, services, library.expire);
 
   // ---- Settings: provider numbers, dry run, Connect ----
 

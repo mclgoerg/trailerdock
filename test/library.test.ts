@@ -147,11 +147,11 @@ describe('the library list', () => {
     migrate(db);
     const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
     put(db, 'tt0000001', { stream: 'Trailer · DE · Plex' });
-    // Back to the schema before the last migration, as an existing installation has it.
+    // Back to the schema before the library's migration (title_marks came after it), as an existing installation has it.
     db.exec(
-      'DROP INDEX idx_answers_library; DROP INDEX idx_titles_library; ALTER TABLE idx_answers DROP COLUMN first_stream',
+      'DROP TABLE title_marks; DROP INDEX idx_answers_library; DROP INDEX idx_titles_library; ALTER TABLE idx_answers DROP COLUMN first_stream',
     );
-    db.exec(`PRAGMA user_version = ${version - 1}`);
+    db.exec(`PRAGMA user_version = ${version - 2}`);
     migrate(db);
     expect(db.prepare('SELECT first_stream AS s FROM idx_answers').get()).toEqual({
       s: 'Trailer · DE · Plex',

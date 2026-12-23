@@ -471,6 +471,19 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_answers_library ON idx_answers (profile_id, imdb_id, type, result, trailers, first_stream, fingerprint);
   CREATE INDEX idx_titles_library ON idx_titles (imdb_id, type, title, year, released, requests, last_requested, first_seen);
   `,
+  `
+  -- what a person said about single trailers of a title (use, wrong-language, wrong-title; no CHECK, so a mark can be added
+  -- without rebuilding the table)
+  CREATE TABLE title_marks (
+    profile_id TEXT NOT NULL,
+    imdb_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    candidate_key TEXT NOT NULL,
+    mark TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, imdb_id, type, candidate_key, mark)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(path: string): Db {

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { inTransaction, type Db } from './db/index.js';
 import type { Candidate, MediaType } from './providers/types.js';
 import { candidateKey } from './selection/curation.js';
+import { createTitleMarks } from './title-marks.js';
 
 /** What a person decided about one title for one profile. */
 export interface TitleOverrides {
@@ -11,6 +12,8 @@ export interface TitleOverrides {
   hidden: string[];
   /** The unknown-language last resort is on for this title, whatever the profile says. */
   allowUnknown: boolean;
+  /** `candidateKey()` of trailers marked `use` (`title_marks`), oldest first; absent when there is none. */
+  use?: string[];
 }
 
 export const NO_OVERRIDES: TitleOverrides = { hidden: [], allowUnknown: false };
@@ -25,11 +28,11 @@ export const MAX_HIDDEN = 40;
  * be told apart from "built before the change" without comparing anything else. Empty for a title without overrides.
  */
 export function overridesHash(o: TitleOverrides): string {
-  if (!o.pin && !o.hidden.length && !o.allowUnknown) return '';
-  return createHash('sha1')
-    .update(JSON.stringify([o.pin ?? null, [...o.hidden].sort(), o.allowUnknown]))
-    .digest('hex')
-    .slice(0, 8);
+  if (!o.pin && !o.hidden.length && !o.allowUnknown && !o.use?.length) return '';
+  // Marks are only appended when there are any, so a title without them keeps the hash it had.
+  const parts: unknown[] = [o.pin ?? null, [...o.hidden].sort(), o.allowUnknown];
+  if (o.use?.length) parts.push([...o.use].sort());
+  return createHash('sha1').update(JSON.stringify(parts)).digest('hex').slice(0, 8);
 }
 
 /** Per profile and title: pin, hide and allow-unknown. Reads work on any connection; writes belong to the serving thread's person writes. */
@@ -37,15 +40,21 @@ export function createTitleOverrides(db: Db) {
   const rows = db.prepare(
     'SELECT candidate_key, action FROM title_overrides WHERE profile_id = ? AND imdb_id = ? AND type = ? ORDER BY created_at, candidate_key',
   );
+  const marks = createTitleMarks(db);
   return {
     get(profileId: string, imdbId: string, type: MediaType): TitleOverrides {
       const found = rows.all(profileId, imdbId, type) as { candidate_key: string; action: OverrideAction }[];
-      if (!found.length) return NO_OVERRIDES;
+      const use = marks
+        .list(profileId, imdbId, type)
+        .filter((m) => m.mark === 'use')
+        .map((m) => m.key);
+      if (!found.length && !use.length) return NO_OVERRIDES;
       const pin = found.find((r) => r.action === 'pin')?.candidate_key;
       return {
         ...(pin ? { pin } : {}),
         hidden: found.filter((r) => r.action === 'hide').map((r) => r.candidate_key),
         allowUnknown: found.some((r) => r.action === 'allow-unknown'),
+        ...(use.length ? { use } : {}),
       };
     },
 
@@ -107,6 +116,7 @@ export function createTitleOverrides(db: Db) {
     /** A deleted profile leaves nothing behind. */
     dropProfile(profileId: string): void {
       db.prepare('DELETE FROM title_overrides WHERE profile_id = ?').run(profileId);
+      marks.dropProfile(profileId);
     },
   };
 }

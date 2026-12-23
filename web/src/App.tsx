@@ -11,6 +11,7 @@ import { HomePage } from './pages/HomePage';
 import { InsightsPage } from './pages/InsightsPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { TitlePage } from './pages/TitlePage';
 import { Link, useRouter } from './router';
 
 async function logout(session: SessionInfo) {
@@ -38,13 +39,14 @@ export function App() {
   }, []);
 
   const detail = /^\/history\/([0-9a-f]{8})$/.exec(path);
+  const title = /^\/title\/(movie|series)\/(tt\d+)$/.exec(path);
   const tab = path.startsWith('/settings')
     ? 'settings'
     : path.startsWith('/history')
       ? 'history'
       : path.startsWith('/insights')
         ? 'insights'
-        : path.startsWith('/library')
+        : path.startsWith('/library') || path.startsWith('/title')
           ? 'library'
           : 'home';
   const user = session?.user?.name ?? session?.user?.email;
@@ -115,6 +117,8 @@ export function App() {
             )}
             {detail ? (
               <DetailPage id={detail[1]!} />
+            ) : title ? (
+              <TitlePage key={path} type={title[1] as 'movie' | 'series'} imdbId={title[2]!} />
             ) : tab === 'settings' ? (
               <SettingsPage />
             ) : tab === 'history' ? (

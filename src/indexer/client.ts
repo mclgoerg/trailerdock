@@ -13,7 +13,7 @@ export type ToIndexer =
   | { t: 'notes'; items: Note[] }
   | { t: 'metrics'; batch: MetricsBatch }
   | { t: 'profile'; profileId: string }
-  | { t: 'refetch'; imdbId: string; type: MediaType }
+  | { t: 'refetch'; imdbId: string; type: MediaType; profileId?: string }
   /** A person changed a title's pin, hide or allow: its answer is rebuilt from the stored candidates. */
   | { t: 'title'; profileId: string; imdbId: string; type: MediaType }
   /** Tokens that were played since the last message: their `last_used` is written here, not on the serving thread. */
@@ -49,7 +49,7 @@ export interface IndexClient {
   /** A profile's settings changed: its published answers are rebuilt in the background. */
   profileChanged(profileId: string): void;
   /** Something a title's ids depend on changed (an Apple id override): every profile's answer is fetched again, as a click. */
-  refetch(imdbId: string, type: MediaType): void;
+  refetch(imdbId: string, type: MediaType, profileId?: string): void;
   /** A title's overrides changed: that one answer is rebuilt locally in the background (no upstream request). */
   titleChanged(profileId: string, imdbId: string, type: MediaType): void;
   /** Tokens that `/hls` and `/play` resolved: the indexer thread records their use. */
@@ -89,7 +89,8 @@ export function handleMessage(
     else if (msg.t === 'metrics') persistMetrics(services.db, msg.batch);
     else if (msg.t === 'profile') void indexer.republishProfile(msg.profileId);
     else if (msg.t === 'refetch')
-      for (const profile of services.profiles.list())
+      // Without a profile every profile asks (their wanted languages can differ).
+      for (const profile of services.profiles.list().filter((p) => !msg.profileId || p.id === msg.profileId))
         services.scheduler.enqueue(profile.id, msg.imdbId, msg.type, PRIORITY.click);
     else if (msg.t === 'title') indexer.republishTitle(msg.profileId, msg.imdbId, msg.type);
     else if (msg.t === 'touch') services.tokens.touch(msg.ids);
@@ -138,8 +139,8 @@ export function startIndexClient(
       indexer,
       sendMetrics: (batch) => persistMetrics(services.db, batch),
       profileChanged: (profileId) => void indexer.republishProfile(profileId),
-      refetch: (imdbId, type) =>
-        handleMessage(indexer, services, { t: 'refetch', imdbId, type }, options.log),
+      refetch: (imdbId, type, profileId) =>
+        handleMessage(indexer, services, { t: 'refetch', imdbId, type, profileId }, options.log),
       titleChanged: (profileId, imdbId, type) =>
         handleMessage(indexer, services, { t: 'title', profileId, imdbId, type }, options.log),
       touchTokens: (ids) => handleMessage(indexer, services, { t: 'touch', ids }, options.log),
@@ -207,7 +208,7 @@ export function startIndexClient(
     notes,
     sendMetrics: (batch) => safePost({ t: 'metrics', batch }),
     profileChanged: (profileId) => safePost({ t: 'profile', profileId }),
-    refetch: (imdbId, type) => safePost({ t: 'refetch', imdbId, type }),
+    refetch: (imdbId, type, profileId) => safePost({ t: 'refetch', imdbId, type, profileId }),
     titleChanged: (profileId, imdbId, type) => safePost({ t: 'title', profileId, imdbId, type }),
     touchTokens: (ids) => safePost({ t: 'touch', ids }),
     refreshIdMap: () => safePost({ t: 'idmap-refresh' }),
