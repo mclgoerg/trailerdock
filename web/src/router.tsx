@@ -11,24 +11,35 @@ import {
 
 interface Nav {
   path: string;
-  navigate: (to: string) => void;
+  /** The query string, with its `?`. */
+  search: string;
+  /** `replace` rewrites the current history entry and keeps the scroll position. */
+  navigate: (to: string, options?: { replace?: boolean }) => void;
 }
 
-const Ctx = createContext<Nav>({ path: '/', navigate: () => {} });
+const Ctx = createContext<Nav>({ path: '/', search: '', navigate: () => {} });
 
 export function RouterProvider({ children }: { children: ReactNode }) {
   const [path, setPath] = useState(window.location.pathname);
+  const [search, setSearch] = useState(window.location.search);
   useEffect(() => {
-    const onPop = () => setPath(window.location.pathname);
+    const onPop = () => {
+      setPath(window.location.pathname);
+      setSearch(window.location.search);
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
-  const navigate = useCallback((to: string) => {
-    window.history.pushState(null, '', to);
-    setPath(new URL(to, window.location.origin).pathname);
-    window.scrollTo(0, 0);
+  const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
+    // A replaced entry keeps its state (a page may have stored its place there).
+    if (options?.replace) window.history.replaceState(window.history.state, '', to);
+    else window.history.pushState(null, '', to);
+    const url = new URL(to, window.location.origin);
+    setPath(url.pathname);
+    setSearch(url.search);
+    if (!options?.replace) window.scrollTo(0, 0);
   }, []);
-  const value = useMemo(() => ({ path, navigate }), [path, navigate]);
+  const value = useMemo(() => ({ path, search, navigate }), [path, search, navigate]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

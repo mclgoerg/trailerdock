@@ -4,9 +4,11 @@ import { causeLabel, qualityLabel, relativeTime, statusLine } from '../lib/forma
 import { countOf, groupByTitle, percentOf, sparkHeights, type HomeReport } from '../lib/home';
 import { stripPrivateUse } from '../lib/insights';
 import { languageName } from '../lib/lang';
+import { splitUpcoming, type ReleasesData } from '../lib/library';
 import { backdropUrl, langBadge, posterUrl, providerName } from '../lib/media';
 import type { DeliveredItem, Stats } from '../lib/types';
 import { Icon, RESULT_META } from '../components/Icon';
+import { UpcomingCard } from '../components/LibraryCards';
 import { usePlayer, type PlaySpec } from '../components/Player';
 import { Link } from '../router';
 
@@ -160,7 +162,7 @@ function Kpis({ home }: { home: HomeReport }) {
       <div>
         <b className="ok">{share === null ? '–' : `${share}%`}</b>
         <small>
-          in {languageName(profile.language)} ({countOf(index.preferred, 'title')})
+          in {languageName(profile.language.split('-')[0]!)} · {countOf(index.preferred, 'title')}
           {home.profileCount > 1 ? ` · profile ${profile.name}` : ''}
         </small>
       </div>
@@ -187,6 +189,7 @@ export function HomePage() {
   const play = usePlayer();
   const [stats, setStats] = useState<Stats>();
   const [home, setHome] = useState<HomeReport>();
+  const [releases, setReleases] = useState<ReleasesData>();
   const [error, setError] = useState<string>();
   const [heroBroken, setHeroBroken] = useState(false);
   const rail = useRef<HTMLDivElement>(null);
@@ -201,6 +204,11 @@ export function HomePage() {
     setError(failed ? (failed.reason as ApiError).message : undefined);
   }, []);
 
+  // Release dates change once a day: read on its own, outside the 30 s refresh.
+  useEffect(() => {
+    api.releases().then(setReleases, () => undefined);
+  }, []);
+
   useEffect(() => {
     void load();
     const t = window.setInterval(() => void load(), REFRESH_MS);
@@ -209,6 +217,7 @@ export function HomePage() {
 
   // Hero: the newest trailer the index found. Without one (a fresh index), the latest delivery to AIOMetadata.
   const fresh = home?.newTrailers ?? [];
+  const coming = splitUpcoming(releases?.upcoming ?? []).featured;
   // A trailer found weeks ago is not news: the hero then falls back to the latest delivery.
   const hero = fresh[0] && Date.now() - fresh[0].ts < HERO_MAX_AGE_MS ? fresh[0] : undefined;
   const heroSpec = hero && newSpec(hero);
@@ -332,6 +341,21 @@ export function HomePage() {
             <div className="rail" ref={newRail}>
               {fresh.map((n) => (
                 <NewTile key={`${n.imdbId}/${n.type}`} n={n} />
+              ))}
+            </div>
+          </section>
+        )}
+        {releases && coming.length > 0 && (
+          <section id="coming">
+            <div className="head">
+              <h2>Coming up</h2>
+              <Link to="/library?tab=releases" className="muted">
+                All {releases.upcoming.length} in Library
+              </Link>
+            </div>
+            <div className="rail">
+              {coming.map((item) => (
+                <UpcomingCard key={`${item.imdbId}/${item.type}`} item={item} today={releases.today} />
               ))}
             </div>
           </section>

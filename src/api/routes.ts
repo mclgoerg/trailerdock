@@ -9,6 +9,7 @@ import { addonStats, computeStats } from '../history/stats.js';
 import { createSlicedCache, sliceScheduler } from '../sliced.js';
 import { createAnswerCountsCache } from '../index-counts.js';
 import { createGaps } from '../gaps.js';
+import { registerLibraryApi } from './library.js';
 import type { ProviderRunSummary } from '../history/types.js';
 import type { Candidate } from '../providers/types.js';
 import { candidateKey } from '../selection/curation.js';
@@ -497,6 +498,8 @@ export function registerApi(
       asked,
     });
   });
+
+  registerLibraryApi(app, { db: services.readDb, profiles }, options);
 
   /** "Send test alert": goes out through the configured transports, once, only when someone presses the button. */
   app.post('/api/alerts/test', async () => redactDeep({ alert: await services.alerts.sendTest() }));

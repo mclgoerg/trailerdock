@@ -2,6 +2,7 @@ const PATHS: Record<string, string> = {
   home: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1Z',
   history: 'M3 4v5h5M3 9a9 9 0 1 1 0 6m9-8v5l3 2',
   settings: 'M4 7h4m4 0h8M4 17h8m4 0h4M8 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M12 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  library: 'M4 4h4v16H4zM11 4h4v16h-4zM17.5 5l3-.6 3 14.6-3 .6z',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',
   play: 'M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z',
   left: 'M15 6l-6 6 6 6',
