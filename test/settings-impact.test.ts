@@ -489,3 +489,46 @@ describe('panel wording', () => {
     expect(saveSummary({ status: 'unaffected' })).toEqual([]);
   });
 });
+
+describe('per-trailer marks', () => {
+  for (const mark of ['wrong-title', 'wrong-language'] as const) {
+    it(`predicts what saving then publishes for a title marked ${mark}, also after the baseline was built`, async () => {
+      const { world, settings } = await german();
+      const url = `/api/answers/movie/tt0000001?profile=${world.profileId}`;
+      const draft = { ...settings, enabledProviders: ['webedia'] };
+      const before = await check(world, draft);
+      expect(before.result.after.preferred).toBe(1);
+
+      // Title 1 has the German trailer in both sources: the Webedia one is reported.
+      const put = await t.api('PUT', `/api/title-marks/${world.profileId}/movie/tt0000001`, {
+        key: candidateKey(mp4('webedia', 'de')),
+        mark,
+      });
+      expect(put.res.statusCode).toBe(204);
+
+      // Another draft, so the answer is not the kept one: Apple TV off with a limit of four.
+      const next = { ...draft, maxTrailers: 4 };
+      const predicted = await check(world, next);
+      const item = (await t.api('GET', `/api/settings-impact/${predicted.key}/titles`)).body.items.find(
+        (x: { imdbId: string }) => x.imdbId === 'tt0000001',
+      );
+      const preview = (
+        await t.api('POST', '/api/preview', {
+          imdbId: 'tt0000001',
+          type: 'movie',
+          profileId: world.profileId,
+          settings: next,
+        })
+      ).body.items as string[];
+      expect(preview).toHaveLength(0);
+      expect(item).toMatchObject({ kind: 'lose', toTrailers: 0 });
+
+      await t.api('PUT', `/api/profiles/${world.profileId}`, { settings: next });
+      await vi.waitFor(async () => {
+        const { body } = await t.api('GET', url);
+        expect(body.current).toBe(true);
+        expect(body.items.map((i: { title: string }) => i.title)).toEqual(preview);
+      });
+    });
+  }
+});
