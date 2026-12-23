@@ -1772,12 +1772,12 @@ pre {
 .seasons b.fill {
   background: var(--amber);
 }
-.d-odin {
+.d-client {
   display: grid;
   gap: 24px;
   align-items: start;
 }
-.d-odin-list {
+.d-client-list {
   display: grid;
   gap: 8px;
   max-width: 380px;
@@ -1787,11 +1787,11 @@ pre {
   background: #000;
   color: #fff;
 }
-.d-odin-list small,
-.d-odin-list i {
+.d-client-list small,
+.d-client-list i {
   color: #b0b6c1;
 }
-.d-odin-list div {
+.d-client-list div {
   display: flex;
   gap: 12px;
   padding: 9px 12px;
@@ -1801,28 +1801,31 @@ pre {
   white-space: nowrap;
   overflow: hidden;
 }
-.d-odin-list i {
+.d-client-list i {
   font-style: normal;
   font-size: 12px;
   min-width: 10px;
 }
-.d-odin-notes {
+.d-client-notes {
   margin: 0;
   padding: 0;
   list-style: none;
   align-self: center;
 }
-.d-odin-notes li {
+.d-client-notes li {
   display: grid;
   gap: 2px;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
-.d-odin-notes small {
+.d-client-notes li:last-child {
+  border-bottom: 0;
+}
+.d-client-notes small {
   color: var(--muted);
 }
-.d-odin-notes .warn b {
+.d-client-notes .warn b {
   color: var(--amber);
 }
 .sources-said {
@@ -1855,7 +1858,7 @@ pre {
   color: var(--muted);
 }
 @media (min-width: 930px) {
-  .d-odin {
+  .d-client {
     grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
     gap: 6%;
   }
@@ -3564,7 +3567,7 @@ h3.group {
 .tester .testResult p {
   margin: 0;
 }
-.tester .odin-list {
+.tester .client-list {
   color: #fff;
   max-width: 420px;
   padding: 12px;
@@ -3574,14 +3577,14 @@ h3.group {
   display: grid;
   gap: 8px;
 }
-.tester .odin-list ol {
+.tester .client-list ol {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 6px;
 }
-.tester .odin-list li {
+.tester .client-list li {
   color: #fff;
   background: #1d2025;
   display: flex;
@@ -3592,12 +3595,12 @@ h3.group {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.tester .odin-list small,
-.tester .odin-list p {
+.tester .client-list small,
+.tester .client-list p {
   color: #9aa0a6;
   margin: 0;
 }
-.tester .odin-list li .n {
+.tester .client-list li .n {
   color: #9aa0a6;
   font-size: 12px;
   min-width: 10px;

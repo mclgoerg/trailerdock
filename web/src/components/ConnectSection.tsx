@@ -8,7 +8,7 @@ import { Icon } from './Icon';
 import { TitleTester } from './TitleTester';
 
 /**
- * Connect: three checks that tell whether Odin gets its trailers. Open while AIOMetadata has not asked yet (or stopped
+ * Connect: three checks that tell whether clients get their trailers. Open while AIOMetadata has not asked yet (or stopped
  * asking); folded to one summary line once requests arrive.
  */
 export function ConnectSection({
@@ -77,7 +77,7 @@ export function ConnectSection({
                 <Icon name={asking ? 'check' : 'clock'} />
                 {asking
                   ? `${lastRequestLabel(info.lastRequestAt)} · ${info.answers24h.toLocaleString('en-US')} answers in 24 h${info.warmShare === null ? '' : ` · ${pct(info.warmShare)} warm runs`}`
-                  : 'No request from AIOMetadata yet. Paste the URL above and open a title in Odin.'}
+                  : 'No request from AIOMetadata yet. Paste the URL above and open a title in your client.'}
               </li>
               {hint && (
                 <li className="warn">
@@ -93,7 +93,9 @@ export function ConnectSection({
         <b className="no">3</b>
         <div>
           <h3>Test a title</h3>
-          <p>Shows what Odin lists for a title the index knows (saved settings, no upstream request).</p>
+          <p>
+            Shows what your client lists for a title the index knows (saved settings, no upstream request).
+          </p>
           <TitleTester profileId={profile.id} settings={profile.settings} button="Test" />
         </div>
       </div>

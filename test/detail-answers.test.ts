@@ -5,7 +5,7 @@ import { fingerprint } from '../src/answer.js';
 import { runsFor } from '../src/indexer/runs.js';
 import { unsupportedNote } from '../src/resolve.js';
 import { DEFAULT_SETTINGS } from '../src/settings/schema.js';
-import { odinName, seasonsText, seasonStrip, whySentence } from '../web/src/lib/format.js';
+import { clientName, seasonsText, seasonStrip, whySentence } from '../web/src/lib/format.js';
 
 const t = createApiHarness();
 afterEach(t.close);
@@ -269,9 +269,9 @@ describe('the Detail summary', () => {
     expect(seasonsText([1, 2, 5, 6, 7])).toBe('seasons 1, 2 and 5 to 7');
   });
 
-  it('cuts names like Odin and marks seasons without a trailer', () => {
-    expect(odinName('S1 · Trailer · EN · Filmstarts')).toBe('S1 · Trailer · EN · Filmsta…');
-    expect(odinName('Teaser · DE · Apple TV')).toBe('Teaser · DE · Apple TV');
+  it('cuts names like a client and marks seasons without a trailer', () => {
+    expect(clientName('S1 · Trailer · EN · Filmstarts')).toBe('S1 · Trailer · EN · Filmsta…');
+    expect(clientName('Teaser · DE · Apple TV')).toBe('Teaser · DE · Apple TV');
     expect(
       seasonStrip([
         { season: 1, language: 'EN' },

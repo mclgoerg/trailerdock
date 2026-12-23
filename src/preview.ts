@@ -15,7 +15,7 @@ export interface Preview {
   title?: string;
   result?: ResultClass;
   reason?: NoneReason | '';
-  /** The stream names in the order Odin lists them. */
+  /** The stream names in the order clients list them. */
   items: string[];
   /** Enabled sources that have no stored answer for these settings: the real answer waits for the indexer. */
   missing: string[];

@@ -3,7 +3,7 @@ import { api, type ApiError } from '../lib/api';
 import {
   absoluteTime,
   NONE_REASON_LABEL,
-  odinName,
+  clientName,
   qualityLabel,
   relativeTime,
   seasonsText,
@@ -72,7 +72,7 @@ function specFor(record: RequestRecord, s: Selected): PlaySpec {
 /** One trailer of the answer on show, whether it was delivered at request time or is served now. */
 interface Shown {
   n: number;
-  /** The stream name Odin lists. */
+  /** The stream name clients list. */
   name: string;
   /** The source's own title for the trailer. */
   info: string;
@@ -276,8 +276,8 @@ const capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${t
 /** Episode pages ("folge 10") may be previews that spoil the season. */
 const EPISODE_TITLE = /\b(?:folge|episode|épisode|episodio|aflevering)\s*\d+/i;
 
-/** The names as Odin lists them (cut at about 28 characters), the order it plays and what to watch for. */
-function OdinList({
+/** The names as a client lists them (cut at about 28 characters, as Odin does), the play order and what to watch for. */
+function ClientList({
   record,
   shown,
   curated,
@@ -293,23 +293,23 @@ function OdinList({
   return (
     <section>
       <div className="head">
-        <h2>As Odin shows it</h2>
+        <h2>As your client shows it</h2>
       </div>
-      <div className="d-odin">
-        <div className="d-odin-list" role="list" aria-label="Stream names as Odin lists them">
+      <div className="d-client">
+        <div className="d-client-list" role="list" aria-label="Stream names as a client lists them">
           <small>Trailers · {record.title ?? record.imdbId}</small>
           {shown.map((s, i) => (
             <div key={s.n} role="listitem" title={s.name}>
               <i>{i + 1}</i>
-              {odinName(s.name)}
+              {clientName(s.name)}
             </div>
           ))}
         </div>
-        <ul className="d-odin-notes">
+        <ul className="d-client-notes">
           {first && (
             <li>
               <b>
-                Odin plays #{first.n} first
+                Your client plays #{first.n} first
                 {first.season !== undefined ? `: S${first.season}` : ''}{' '}
                 {first.badge === '??' ? 'in an unknown language' : `in ${badgeName(first.badge)}`}.
               </b>
@@ -317,7 +317,7 @@ function OdinList({
           )}
           {cut > 0 && (
             <li>
-              <b>Names are cut after about 28 characters.</b>
+              <b>Some clients, such as Odin, cut names after about 28 characters.</b>
               <small>
                 {cut} of {shown.length} {cut === 1 ? 'is' : 'are'} longer, so the source name may be cut off.
               </small>
@@ -754,7 +754,7 @@ export function DetailPage({ id }: { id: string }) {
                   {first.height ? ` · ${first.height}p` : ''}
                   {first.season !== undefined ? ` · S${first.season}` : ''}
                 </b>
-                {first.source} · Odin starts here
+                {first.source} · plays first
               </div>
             ) : (
               <div className="stream">
@@ -827,7 +827,7 @@ export function DetailPage({ id }: { id: string }) {
         )}
 
         {shown.length > 0 && (
-          <OdinList
+          <ClientList
             record={record}
             shown={shown}
             curated={canCurate && (hiddenTrailers.length > 0 || !!served?.overrides?.pin)}
