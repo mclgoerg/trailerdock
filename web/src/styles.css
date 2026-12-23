@@ -3700,7 +3700,7 @@ h3.group {
   font-size: 12px;
   font-weight: 650;
   background: var(--violet);
-  color: #0b0c10;
+  color: var(--bg);
 }
 .pinned-badge .icon {
   width: 13px;

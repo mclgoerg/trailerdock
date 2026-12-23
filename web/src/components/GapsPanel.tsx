@@ -169,7 +169,7 @@ export function GapsPanel({ range }: { range: '24h' | '7d' | '30d' }) {
                         <Icon name="refresh" /> Retry
                       </button>
                     )}
-                    {g.kind === 'language_unknown' &&
+                    {(g.kind === 'language_unknown' || g.unknownFile) &&
                       (data.lastResort ? (
                         <span className="chip" title="Profile setting: Last resort, language unknown">
                           Allowed by setting

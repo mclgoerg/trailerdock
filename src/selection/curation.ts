@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Quality } from '../hls/rewrite.js';
 import type { AudioInfo, Candidate } from '../providers/types.js';
 import { identity } from './dedupe.js';
+import { baseLanguage } from './language.js';
 import { parseLabel } from './label.js';
 import type { Qualified } from './select.js';
 import { compatibilityPenalty, kindRank, providerRank, qualityDistance } from './score.js';
@@ -97,5 +98,21 @@ export function pickLastResort(
   return pool[0]?.index;
 }
 
-/** The identity of the trailers a pin may name: playable files only (a YouTube id cannot be served). */
-export const pinnable = (c: Candidate): boolean => !!c.url;
+const DURATION_TOLERANCE_SEC = 1;
+const primaryLanguage = (c: Candidate): string =>
+  baseLanguage(c.audio.find((a) => !a.isAudioDescription && a.evidence !== 'unknown')?.lang) || '?';
+
+/**
+ * Hiding a file hides its copies: the same trailer from another source (another URL, same language and season, the same length
+ * within a second, as the dedupe sees it), so a hidden trailer does not come back as its twin.
+ */
+export function hiddenTwin(candidate: Candidate, hidden: Candidate[]): boolean {
+  if (!candidate.durationSec) return false;
+  return hidden.some(
+    (h) =>
+      !!h.durationSec &&
+      Math.abs(h.durationSec - candidate.durationSec!) <= DURATION_TOLERANCE_SEC &&
+      primaryLanguage(h) === primaryLanguage(candidate) &&
+      parseLabel(h.title).season === parseLabel(candidate.title).season,
+  );
+}

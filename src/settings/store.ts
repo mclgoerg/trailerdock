@@ -9,6 +9,15 @@ export interface Profile {
   createdAt: number;
 }
 
+/**
+ * What is written to the database. A setting added by a newer version is left out while it has its default, so the previous
+ * image (a strict schema that rejects unknown keys) still loads the profile after a rollback; read back, the schema default applies.
+ */
+export function stored(settings: Settings): string {
+  const { unknownLanguageLastResort, ...rest } = settings;
+  return JSON.stringify(unknownLanguageLastResort ? settings : rest);
+}
+
 export const PROFILE_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Random URL-safe profile id. The manifest URL carries it and never changes when settings change. */
@@ -55,7 +64,7 @@ export function createProfiles(db: Db, options: { cacheMs?: number } = {}) {
       db.prepare('INSERT INTO profiles (id, name, settings, created_at) VALUES (?, ?, ?, ?)').run(
         profile.id,
         profile.name,
-        JSON.stringify(profile.settings),
+        stored(profile.settings),
         profile.createdAt,
       );
       return profile;
@@ -64,9 +73,7 @@ export function createProfiles(db: Db, options: { cacheMs?: number } = {}) {
     update(id: string, settings: unknown): Profile | undefined {
       const parsed = settingsSchema.parse(settings);
       forget();
-      const result = db
-        .prepare('UPDATE profiles SET settings = ? WHERE id = ?')
-        .run(JSON.stringify(parsed), id);
+      const result = db.prepare('UPDATE profiles SET settings = ? WHERE id = ?').run(stored(parsed), id);
       return Number(result.changes) ? this.get(id) : undefined;
     },
     rename(id: string, name: string): void {
@@ -95,7 +102,7 @@ export function createProfiles(db: Db, options: { cacheMs?: number } = {}) {
         db.prepare('INSERT INTO profiles (id, name, settings, created_at) VALUES (?, ?, ?, ?)').run(
           id,
           cleanName,
-          JSON.stringify(parsed),
+          stored(parsed),
           profile.createdAt,
         );
         return { profile, created: true, changed: true };
@@ -107,7 +114,7 @@ export function createProfiles(db: Db, options: { cacheMs?: number } = {}) {
       if (changed)
         db.prepare('UPDATE profiles SET name = ?, settings = ? WHERE id = ?').run(
           cleanName,
-          JSON.stringify(parsed),
+          stored(parsed),
           id,
         );
       return { profile: { ...before, name: cleanName, settings: parsed }, created: false, changed };

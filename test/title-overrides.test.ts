@@ -15,6 +15,10 @@ import {
   type TitleOverrides,
 } from '../src/title-overrides.js';
 import { causeLabel, whySentence } from '../web/src/lib/format.js';
+import { handleMessage } from '../src/indexer/client.js';
+import { PRIORITY } from '../src/indexer/scheduler.js';
+import { stored } from '../src/settings/store.js';
+import { coverageShare, preferredShare } from '../web/src/lib/format.js';
 import { createApiHarness } from './helpers/config-api.js';
 
 const base: SelectionSettings = {
@@ -119,8 +123,8 @@ describe('hide and pin', () => {
       decision: 'dropped',
       reason: expect.stringMatching(/over limit/),
     });
-    // the other trailers are still in the preferred language
-    expect(r.resultClass).toBe('preferred');
+    // what plays first decides the class, not the rest of the list
+    expect(r.resultClass).toBe('fallback');
   });
 
   it('a pin of a trailer that is only a duplicate by identity selects the one that was kept', () => {
@@ -169,6 +173,43 @@ describe('hide and pin', () => {
       decision: 'dropped',
       reason: expect.stringMatching(/pinned/),
     });
+  });
+});
+
+describe('copies of a trailer', () => {
+  it('a pinned trailer is never listed twice: its twin by length and language gives way', () => {
+    const a = cand({ durationSec: 120, url: 'https://cdn.example/a.mp4' });
+    const b = cand({ durationSec: 120, providerId: 'plex', url: 'https://cdn.example/b.mp4' });
+    const c = cand({ durationSec: 90 });
+    // `b` is a duplicate of `a` and was dropped by the rules; pinning it must not bring `a` back next to it
+    const r = selectTrailers([a, b, c], base, 'movie', over({ pin: candidateKey(b) }));
+    expect(ids(r)).toEqual([b.id, c.id]);
+    expect(decisionOf(r, a)).toMatchObject({
+      decision: 'dropped',
+      reason: 'duplicate of the pinned trailer',
+    });
+  });
+
+  it('hiding a file hides its copy from another source (same language and length), not other trailers', () => {
+    const a = cand({ durationSec: 120, url: 'https://cdn.example/a.mp4' });
+    const b = cand({ durationSec: 120, providerId: 'plex', url: 'https://cdn.example/b.mp4' });
+    const other = cand({ durationSec: 95 });
+    const english = cand({ durationSec: 120, audio: [{ lang: 'en', evidence: 'label' }] });
+    const r = selectTrailers(
+      [a, b, other, english],
+      { ...base, fallbackEnabled: true },
+      'movie',
+      over({ hidden: [candidateKey(a)] }),
+    );
+    expect(ids(r)).toEqual([other.id]);
+    expect(decisionOf(r, b)).toEqual({ decision: 'dropped', reason: 'hidden by you' });
+  });
+
+  it('a series: another season trailer of the same length is not a copy', () => {
+    const s1 = cand({ title: 'Serie - Staffel 1 Trailer', durationSec: 100 });
+    const s2 = cand({ title: 'Serie - Staffel 2 Trailer', durationSec: 100 });
+    const r = selectTrailers([s1, s2], base, 'series', over({ hidden: [candidateKey(s1)] }));
+    expect(ids(r)).toEqual([s2.id]);
   });
 });
 
@@ -257,7 +298,7 @@ describe('the unknown-language last resort', () => {
     const r = selectTrailers([de, u], base, 'movie', over({ pin: candidateKey(u) }));
     expect(ids(r)).toEqual([u.id, de.id]);
     expect(r.selected[0]).toMatchObject({ language: '??', evidence: 'unknown' });
-    expect(r.resultClass).toBe('preferred');
+    expect(r.resultClass).toBe('language-unknown');
     expect(selectTrailers([u], base, 'movie', over({ pin: candidateKey(u) })).resultClass).toBe(
       'language-unknown',
     );
@@ -337,6 +378,9 @@ describe('what the UI says', () => {
       'No source has a German trailer. The IMDb trailer is served as a last resort: no source states its audio language.',
     );
     expect(causeLabel('language-unknown', 1)).toBe('1 language unknown');
+    // a language-unknown answer has a trailer to play, but never counts as "preferred"
+    expect(coverageShare({ preferred: 2, 'language-unknown': 1, none: 1 })).toBeCloseTo(0.75);
+    expect(preferredShare({ preferred: 2, 'language-unknown': 1, none: 1 })).toBeCloseTo(0.5);
     expect(causeLabel('language-unknown', 1200)).toBe('1,200 language unknown');
   });
 });
@@ -549,5 +593,185 @@ describe('the profile setting', () => {
     expect(
       (body as { settings: { unknownLanguageLastResort: boolean } }).settings.unknownLanguageLastResort,
     ).toBe(true);
+  });
+});
+
+describe('repairing and queueing without a request upstream', () => {
+  const ID = 'tt33764258';
+  const UNKNOWN_ID = 'tt9999991';
+  const PARTIAL_ID = 'tt9999992';
+
+  async function open() {
+    const world = await t.open();
+    await world.services.ids(ID, 'movie');
+    await t.meta(ID);
+    return world;
+  }
+  const served = async (w: { profileId: string }, id = ID) =>
+    (await t.api('GET', `/api/answers/movie/${id}?profile=${w.profileId}`)).body as {
+      current: boolean;
+      result: string;
+      reason: string;
+      items: { title: string; key?: string }[];
+    };
+  /** Stored provider rows for a made-up title: one row copied from a real one, with the given candidates. */
+  function store(
+    world: Awaited<ReturnType<typeof open>>,
+    id: string,
+    candidates: Candidate[],
+    onlyFirst = false,
+  ) {
+    const db = world.services.db;
+    const rows = db
+      .prepare('SELECT provider_id, languages FROM idx_candidates WHERE imdb_id = ? AND type = ?')
+      .all(ID, 'movie') as {
+      provider_id: string;
+      languages: string;
+    }[];
+    for (const r of onlyFirst ? rows.slice(0, 1) : rows)
+      db.prepare(
+        "INSERT INTO idx_candidates (imdb_id, type, provider_id, languages, outcome, at) VALUES (?, 'movie', ?, ?, ?, ?)",
+      ).run(
+        id,
+        r.provider_id,
+        r.languages,
+        JSON.stringify({
+          status: 'ok',
+          candidates: r === rows[0] ? candidates : [],
+          notes: [],
+          durationMs: 1,
+          at: Date.now(),
+        }),
+        Date.now(),
+      );
+    return rows.length;
+  }
+
+  it('the real {t:"title"} message rebuilds the answer', async () => {
+    const world = await open();
+    const before = await served(world);
+    createTitleOverrides(world.services.db).set(world.profileId, ID, 'movie', 'hide', before.items[0]!.key!);
+    handleMessage(
+      world.services.index!.indexer!,
+      world.services,
+      { t: 'title', profileId: world.profileId, imdbId: ID, type: 'movie' },
+      () => {},
+    );
+    const after = await served(world);
+    expect(after.current).toBe(true);
+    expect(after.items.map((i) => i.key)).not.toContain(before.items[0]!.key);
+  });
+
+  it('start-up repairs a change whose message was lost, and a removal', async () => {
+    const world = await open();
+    const indexer = world.services.index!.indexer!;
+    const store_ = createTitleOverrides(world.services.db);
+    const before = await served(world);
+    store_.set(world.profileId, ID, 'movie', 'hide', before.items[0]!.key!);
+    expect((await served(world)).current).toBe(false);
+    expect(indexer.reconcileOverrides()).toBe(1);
+    expect((await served(world)).current).toBe(true);
+    expect(indexer.reconcileOverrides()).toBe(0);
+    // the override is removed behind the indexer's back: the answer built with it is rebuilt without
+    world.services.db.prepare('DELETE FROM title_overrides').run();
+    expect(indexer.reconcileOverrides()).toBe(1);
+    expect((await served(world)).items.map((i) => i.title)).toEqual(before.items.map((i) => i.title));
+  });
+
+  it('an override on a title whose sources were never fetched publishes what is stored and queues the fetch at the lowest priority', async () => {
+    const world = await open();
+    const trailer = cand({ audio: [{ lang: 'de', evidence: 'label' }], durationSec: 100 });
+    const rows = store(world, PARTIAL_ID, [trailer], true);
+    expect(rows).toBeGreaterThan(1);
+    const calls = world.fake.calls.length;
+    createTitleOverrides(world.services.db).set(
+      world.profileId,
+      PARTIAL_ID,
+      'movie',
+      'hide',
+      candidateKey(trailer),
+    );
+    world.services.index!.titleChanged(world.profileId, PARTIAL_ID, 'movie');
+    const answer = await served(world, PARTIAL_ID);
+    expect(answer.items).toEqual([]);
+    expect(answer.current).toBe(true);
+    const queue = world.services.db.prepare('SELECT imdb_id, priority FROM bg_queue').all();
+    expect(queue).toEqual([{ imdb_id: PARTIAL_ID, priority: PRIORITY.backfill }]);
+    expect(world.fake.calls.length).toBe(calls);
+  });
+
+  it('allow-unknown serves a title that is empty without it, and undoing it empties the answer again', async () => {
+    const world = await open();
+    const unknownFile = cand({
+      providerId: 'trailerio',
+      sourceLabel: 'IMDb',
+      audio: unknownAudio,
+      height: 1080,
+    });
+    store(world, UNKNOWN_ID, [unknownFile]);
+    const publish = () =>
+      world.services.index!.indexer!.publish(world.profileId, UNKNOWN_ID, 'movie', {
+        fetched: true,
+        record: 'none',
+      });
+    publish();
+    const url = `/api/title-overrides/${world.profileId}/movie/${UNKNOWN_ID}`;
+    expect((await served(world, UNKNOWN_ID)).items).toEqual([]);
+    await t.api('PUT', url, { action: 'allow-unknown' });
+    const on = await served(world, UNKNOWN_ID);
+    expect(on).toMatchObject({ result: 'language-unknown', reason: 'language_unknown', current: true });
+    expect(on.items.map((i) => i.title)).toEqual(['Trailer · ?? · IMDb']);
+    await t.api('DELETE', `${url}?action=allow-unknown`);
+    const off = await served(world, UNKNOWN_ID);
+    expect(off.items).toEqual([]);
+    expect(off.result).toBe('none');
+  });
+});
+
+describe('stored profiles stay readable by the previous image', () => {
+  it('leaves the new setting out of the stored JSON while it is off, and keeps it once it is on', async () => {
+    const world = await t.open();
+    const read = () =>
+      JSON.parse(
+        (
+          world.services.db.prepare('SELECT settings FROM profiles WHERE id = ?').get(world.profileId) as {
+            settings: string;
+          }
+        ).settings,
+      ) as Record<string, unknown>;
+    const profile = world.services.profiles.get(world.profileId)!;
+    world.services.profiles.update(world.profileId, { ...profile.settings, maxTrailers: 4 });
+    expect(read()).not.toHaveProperty('unknownLanguageLastResort');
+    expect(read()).toMatchObject({ maxTrailers: 4 });
+    expect(world.services.profiles.get(world.profileId)!.settings.unknownLanguageLastResort).toBe(false);
+    world.services.profiles.update(world.profileId, { ...profile.settings, unknownLanguageLastResort: true });
+    expect(read().unknownLanguageLastResort).toBe(true);
+    expect(JSON.parse(stored({ ...profile.settings, unknownLanguageLastResort: false }))).not.toHaveProperty(
+      'unknownLanguageLastResort',
+    );
+  });
+
+  it('the default profile created at start has no such key', async () => {
+    const world = await t.open();
+    const row = world.services.db.prepare('SELECT settings FROM profiles').get() as { settings: string };
+    expect(JSON.parse(row.settings)).not.toHaveProperty('unknownLanguageLastResort');
+  });
+});
+
+describe('Gaps: Allow for any title with an unknown-language file', () => {
+  it('flags a title whose answer is "other languages" but that holds a file with no stated language', () => {
+    const d = openDb(':memory:');
+    d.prepare(
+      "INSERT INTO none_titles (profile_id, imdb_id, type, language, title, reason, n, first_ts, last_ts) VALUES ('p', 'tt1', 'movie', 'de-DE', 'A', 'only_other_languages', 3, 1, 5000)",
+    ).run();
+    d.prepare(
+      "INSERT INTO idx_candidates (imdb_id, type, provider_id, languages, outcome, at) VALUES ('tt1', 'movie', 'x', 'de-DE', ?, 1)",
+    ).run(
+      JSON.stringify({
+        candidates: [cand({ audio: [{ lang: 'fr', evidence: 'track' }] }), unknown({ id: 'u' })],
+      }),
+    );
+    const [item] = createGaps({ db: d, now: () => 6000 }).report('p', 7).items;
+    expect(item).toMatchObject({ kind: 'other_languages', unknownFile: true });
   });
 });

@@ -34,6 +34,8 @@ export interface GapItem {
   candidates: GapSummary;
   /** This title allows the last resort on its own (set with "Allow"). */
   allowUnknown: boolean;
+  /** A playable trailer with no stated audio language is stored: the last resort could serve it. */
+  unknownFile: boolean;
 }
 
 export interface GapsReport {

@@ -1,6 +1,13 @@
 import type { Quality } from '../hls/rewrite.js';
 import type { AudioInfo, Candidate, MediaType } from '../providers/types.js';
-import { candidateKey, HIDDEN_REASON, listable, pickLastResort, type Curation } from './curation.js';
+import {
+  candidateKey,
+  HIDDEN_REASON,
+  hiddenTwin,
+  listable,
+  pickLastResort,
+  type Curation,
+} from './curation.js';
 import { mergeInto, sameTrailer } from './dedupe.js';
 import { parseLabel, type SourceLabel } from './label.js';
 import { matchLanguage, matchRank, type LangMatch } from './language.js';
@@ -329,8 +336,9 @@ export function selectTrailers(
   let youtubeHit = false;
 
   const hidden = new Set(curation?.hidden);
+  const hiddenFiles = candidates.filter((c) => hidden.has(candidateKey(c)));
   for (const [index, candidate] of candidates.entries()) {
-    if (hidden.has(candidateKey(candidate))) {
+    if (hidden.has(candidateKey(candidate)) || (hiddenFiles.length && hiddenTwin(candidate, hiddenFiles))) {
       reasons.set(index, HIDDEN_REASON);
       continue;
     }
@@ -476,7 +484,15 @@ export function selectTrailers(
           })()
         : undefined);
     if (entry) {
-      const rest = chosen.filter((q) => q !== already);
+      // The pin bypasses the dedupe: a trailer it duplicates (same file or same length and language) must not appear twice.
+      const languageOf = (q: Qualified): string => q.language ?? wanted[q.languageIndex]!;
+      const rest = chosen.filter((q) => {
+        if (q === already) return false;
+        if (already || !sameTrailer(entry.candidate, languageOf(entry), q.candidate, languageOf(q)))
+          return true;
+        reasons.set(q.index, 'duplicate of the pinned trailer');
+        return false;
+      });
       for (const q of rest.slice(cap - 1))
         reasons.set(q.index, 'over limit (a pinned trailer took the slot)');
       limited = [{ ...entry, note: 'pinned by you' }, ...rest.slice(0, cap - 1)];
@@ -534,13 +550,18 @@ export function selectTrailers(
     };
   });
 
-  // The preferred language counts when it is present at all; filled seasons do not make a fallback answer of it.
+  // The preferred language counts when it is present at all; filled seasons do not make a fallback answer of it. A pinned
+  // trailer leads the answer, and what plays first decides: the class follows it, not the rest of the list.
+  const startsWith = (s: SelectedItem): ResultClass =>
+    !s.fallback ? 'preferred' : s.evidence === 'unknown' ? 'language-unknown' : 'fallback';
   const resultClass: ResultClass = selected.length
-    ? selected.some((s) => !s.fallback)
-      ? 'preferred'
-      : selected.every((s) => s.evidence === 'unknown')
-        ? 'language-unknown'
-        : 'fallback'
+    ? limited[0]?.note === 'pinned by you'
+      ? startsWith(selected[0]!)
+      : selected.some((s) => !s.fallback)
+        ? 'preferred'
+        : selected.every((s) => s.evidence === 'unknown')
+          ? 'language-unknown'
+          : 'fallback'
     : youtubeHit
       ? 'youtube-only'
       : 'none';

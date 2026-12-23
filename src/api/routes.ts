@@ -7,6 +7,7 @@ import { createIndexReader } from '../indexer/store.js';
 import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
 import { createGaps } from '../gaps.js';
+import type { Candidate } from '../providers/types.js';
 import { candidateKey } from '../selection/curation.js';
 import {
   CANDIDATE_KEY,
@@ -694,6 +695,7 @@ export function registerApi(
 
   // ---- Pin, hide and allow-unknown per title ----
   const titleOverridesRead = createTitleOverrides(services.readDb);
+  const tokenPayload = services.readDb.prepare('SELECT payload FROM tokens WHERE id = ? AND kind = ?');
   const titleOverridesWrite = createTitleOverrides(services.db);
   const titleParams = z
     .object({
@@ -716,7 +718,7 @@ export function registerApi(
     });
 
   /** The overrides with what the stored candidates say about each trailer they name (a trailer that is gone is marked). */
-  function describeOverrides(o: TitleOverrides, candidates: import('../providers/types.js').Candidate[]) {
+  function describeOverrides(o: TitleOverrides, candidates: Candidate[]) {
     const info = (key: string) => {
       const c = candidates.find((x) => candidateKey(x) === key);
       return c
@@ -775,10 +777,7 @@ export function registerApi(
       const ok = await retryBusy(() =>
         titleOverridesWrite.set(params.profileId, imdbId, params.type, body.action, body.key ?? ''),
       );
-      if (!ok)
-        return reply
-          .code(409)
-          .send({ error: 'validation', issues: [{ path: 'action', message: 'too many hidden trailers' }] });
+      if (!ok) return reply.code(409).send({ error: 'too many hidden trailers' });
       services.index?.titleChanged(params.profileId, imdbId, params.type);
       return redactDeep(
         describeOverrides(titleOverridesWrite.get(params.profileId, imdbId, params.type), candidates),
@@ -829,9 +828,7 @@ export function registerApi(
       const overrides = titleOverridesRead.get(profile.id, imdbId, type);
       const candidates = indexReader.candidates(imdbId, type).flatMap((r) => r.outcome.candidates);
       const candidateIdOf = (kind: 'hls' | 'play', token: string): string | undefined => {
-        const found = services.readDb
-          .prepare('SELECT payload FROM tokens WHERE id = ? AND kind = ?')
-          .get(token, kind) as { payload: string } | undefined;
+        const found = tokenPayload.get(token, kind) as { payload: string } | undefined;
         return found ? (JSON.parse(found.payload) as { candidateId?: string }).candidateId : undefined;
       };
       return redactDeep({

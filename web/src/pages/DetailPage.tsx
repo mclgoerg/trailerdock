@@ -327,7 +327,8 @@ function OdinList({
             <li>
               <b>Pins and hides are kept for this title across refreshes.</b>
               <small>
-                Stored per profile. AIOMetadata may show the previous list for up to 24 hours after a change.
+                Stored per profile. AIOMetadata may show the previous list until its trailer cache expires (24
+                hours by default).
               </small>
             </li>
           )}

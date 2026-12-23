@@ -368,10 +368,15 @@ export function resultSummary(results: Record<string, number>): string {
     .join(' · ');
 }
 
-/** Share of `preferred + fallback` in a tally (the title got a trailer in a wanted language), or null. */
+/**
+ * Share of titles that got a trailer to play, or null: `preferred`, `fallback` and `language-unknown` (a trailer whose language no
+ * source states, served as a last resort). Only `preferred` counts as starting in the preferred language (`preferredShare`).
+ */
 export function coverageShare(results: Record<string, number>): number | null {
   const total = Object.values(results).reduce((a, b) => a + b, 0);
-  return total ? ((results['preferred'] ?? 0) + (results['fallback'] ?? 0)) / total : null;
+  return total
+    ? ((results['preferred'] ?? 0) + (results['fallback'] ?? 0) + (results['language-unknown'] ?? 0)) / total
+    : null;
 }
 
 /** Share of `preferred` alone in a tally (the trailer starts in the profile's preferred language), or null. */

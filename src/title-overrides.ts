@@ -111,8 +111,6 @@ export function createTitleOverrides(db: Db) {
   };
 }
 
-export type TitleOverrideStore = ReturnType<typeof createTitleOverrides>;
-
 /** The shape of a key: `k1:` and 20 hex digits (`candidateKey`). */
 export const CANDIDATE_KEY = /^k1:[0-9a-f]{20}$/;
 
