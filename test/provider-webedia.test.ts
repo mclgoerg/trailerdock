@@ -12,7 +12,9 @@ import {
   WEBEDIA_SITES,
   type ListingEntry,
 } from '../src/providers/webedia.js';
+import { itemTitle } from '../src/addon/output.js';
 import { parseLabel, parseSeason } from '../src/selection/label.js';
+import { selectTrailers } from '../src/selection/select.js';
 import type { Candidate } from '../src/providers/types.js';
 import { fakeFetch, fixture } from './helpers/fake-fetch.js';
 import { makeCtx } from './helpers/ctx.js';
@@ -718,5 +720,63 @@ describe('webedia: season index pages for episode-only seasons', () => {
     expect(seasonsToRead(pick, seasons, 1).map((s) => s.season)).toEqual([4]);
     expect(seasonsToRead(pick, seasons, 2).map((s) => s.season)).toEqual([4, 1]);
     expect(seasonsToRead(pick, seasons, 0)).toEqual([]);
+  });
+
+  // A season whose listing page is an episode page: the season index is read as well and both pages are fetched.
+  const listingWithEpisodePage = (indexTitle: string) => {
+    const anchor = (id: number, title: string) =>
+      `<a class="meta-title-link" href="/video/player_gen_cmedia=${id}&amp;cserie=7157.html">${title}</a>`;
+    const video = (id: number, name: string) =>
+      `<script type="application/ld+json">${JSON.stringify({ '@type': 'VideoObject', name, contentUrl: `https://fr.vid.web.acsta.net/nmedia/${id}_hd_013.mp4`, duration: 'PT1M' })}</script>`;
+    const names: Record<number, string> = {
+      1: 'Game of Thrones - saison 1 - épisode 10 Bande-annonce VF',
+      2: indexTitle,
+    };
+    return fakeFetch([
+      [
+        /ficheserie-7157\/videos\/$/,
+        () => `<a href="/series/ficheserie-7157/videos/saison-100/">Saison 1</a>${anchor(1, names[1]!)}`,
+      ],
+      [/videos\/saison-100\/$/, () => anchor(2, names[2]!)],
+      [
+        /cmedia=(\d+)&cserie=7157\.html$/,
+        (url) => video(Number(/cmedia=(\d+)/.exec(url)![1]), names[Number(/cmedia=(\d+)/.exec(url)![1])]!),
+      ],
+    ]);
+  };
+  const answer = async (indexTitle: string) => {
+    const fake = listingWithEpisodePage(indexTitle);
+    const ctx = makeCtx(fake, {
+      imdbId: 'tt0944947',
+      type: 'series',
+      languages: ['fr-FR'],
+      ids: { allocineSeries: '7157', originalLanguage: 'en' },
+    });
+    ctx.fillMissingSeasons = true;
+    const out = await createWebediaProvider().fetch(ctx);
+    const picked = selectTrailers(
+      out,
+      {
+        preferredLanguage: 'fr-FR',
+        fallbackLanguages: [],
+        fallbackEnabled: false,
+        preferredQuality: 1080,
+        maxTrailers: 5,
+        fillMissingSeasons: true,
+        maxTrailersSeries: 1,
+      },
+      'series',
+    );
+    return { fake, names: picked.selected.map((x) => itemTitle(x)) };
+  };
+  it('a dubbed episode page keeps its place when the index has a season trailer in another language', async () => {
+    const { fake, names } = await answer('Game of Thrones - saison 1 Bande-annonce VO');
+    expect(fake.calls.filter((u) => /cmedia=/.test(u))).toHaveLength(2);
+    expect(names).toEqual(['S1 · Preview · FR · AlloCiné']);
+  });
+  it('a season trailer in the same language beats the episode page', async () => {
+    const { fake, names } = await answer('Game of Thrones - saison 1 Bande-annonce VF');
+    expect(fake.calls.filter((u) => /cmedia=/.test(u))).toHaveLength(2);
+    expect(names).toEqual(['S1 · Trailer · FR · AlloCiné']);
   });
 });

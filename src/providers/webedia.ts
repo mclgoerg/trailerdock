@@ -450,12 +450,6 @@ export function createWebediaProvider({
       // A season whose only page is an episode page counts as uncovered too, after the seasons with nothing at all.
       const room = Math.max(0, Math.floor((MAX_SERIES_REQUESTS - requests - pick.length) / 2));
       const todo = seasonsToRead(pick, listing.seasons, room);
-      const episodeOnly = new Set(
-        pick.filter((e) => isEpisodeTitle(e.title) && seasonOfEntry(e) > 0).map(seasonOfEntry),
-      );
-      for (const entry of pick) {
-        if (!isEpisodeTitle(entry.title)) episodeOnly.delete(seasonOfEntry(entry));
-      }
       for (let at = 0; at < todo.length; at += WAVE) {
         const results = await Promise.all(
           todo.slice(at, at + WAVE).map(async (index) => {
@@ -499,16 +493,9 @@ export function createWebediaProvider({
         );
         for (const result of results) {
           if (!result) continue;
-          const { season, found } = result;
-          const real = found.pick.filter((e) => !isEpisodeTitle(e.title));
-          if (episodeOnly.has(season) && real.length) {
-            // The season index has a page of its own: the episode page only stays as a spare.
-            const own = (e: ListingEntry): boolean => seasonOfEntry(e) === season && isEpisodeTitle(e.title);
-            spare.push(...pick.filter(own));
-            pick = pick.filter((e) => !own(e));
-          } else if (episodeOnly.has(season)) {
-            continue;
-          }
+          // An episode page stays in `pick` next to what the season index adds: the selection ranks the language tier
+          // first and the episode page behind the season's own trailers.
+          const { found } = result;
           pick = [...pick, ...found.pick];
           spare.push(...found.spare);
         }
