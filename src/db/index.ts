@@ -422,9 +422,9 @@ const MIGRATIONS: string[] = [
   // (A WITHOUT ROWID index carries the primary key columns too.) Only additions: older images ignore them.
   `
   CREATE INDEX IF NOT EXISTS idx_answers_counts ON idx_answers (profile_id, result, trailers, provisional, optional_skipped);
+  -- the indexer's republish after a settings change finds the out-of-date answers without reading the bodies
   CREATE INDEX IF NOT EXISTS idx_answers_fingerprint ON idx_answers (profile_id, fingerprint);
   CREATE INDEX IF NOT EXISTS idx_answers_built ON idx_answers (result, built_at);
-  CREATE INDEX IF NOT EXISTS idx_candidates_at ON idx_candidates (at);
   CREATE INDEX IF NOT EXISTS requests_stats ON requests (ts, queued, profile_id, result, imdb_id, type);
   `,
 ];

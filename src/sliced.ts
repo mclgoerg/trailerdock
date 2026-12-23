@@ -14,17 +14,20 @@ export function sliceScheduler(sliceMs = 12): () => Promise<void> {
  * A cached result computed in short slices on the serving thread: `compute` calls `yieldIfDue()` between small units of
  * work and the event loop gets a turn whenever `sliceMs` have passed, so a cold page cache costs the one caller a slow
  * answer instead of stalling every request. A fresh value is returned at once, a stale one is returned at once while a
- * refresh runs, and concurrent callers share one computation. A failed computation is not cached.
+ * refresh runs, but only while it is younger than `maxStaleMs` (twice the TTL by default): after a quiet night the caller waits
+ * for the refresh instead of seeing yesterday's numbers. Concurrent callers share one computation. A failed computation is not cached.
  */
 export function createSlicedCache<T>({
   compute,
   ttlMs,
   sliceMs = 12,
+  maxStaleMs = ttlMs * 2,
   now = () => Date.now(),
 }: {
   compute: (yieldIfDue: () => Promise<void>) => Promise<T>;
   ttlMs: number;
   sliceMs?: number;
+  maxStaleMs?: number;
   now?: () => number;
 }) {
   let snapshot: { at: number; value: T } | undefined;
@@ -44,13 +47,9 @@ export function createSlicedCache<T>({
     async get(): Promise<T> {
       if (snapshot && now() - snapshot.at < ttlMs) return snapshot.value;
       const pending = running ?? start();
-      if (!snapshot) return pending;
+      if (!snapshot || now() - snapshot.at >= maxStaleMs) return pending;
       pending.catch(() => undefined);
       return snapshot.value;
-    },
-    /** Drops the cached value (tests, and after a change the next read must see). */
-    clear(): void {
-      snapshot = undefined;
     },
   };
 }

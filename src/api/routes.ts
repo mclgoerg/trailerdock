@@ -7,7 +7,7 @@ import { createIndexReader } from '../indexer/store.js';
 import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
 import { createSlicedCache, sliceScheduler } from '../sliced.js';
-import { candidateCount, createAnswerCountsCache } from '../index-counts.js';
+import { createAnswerCountsCache } from '../index-counts.js';
 import { createGaps } from '../gaps.js';
 import type { ProviderRunSummary } from '../history/types.js';
 import type { Candidate } from '../providers/types.js';
@@ -86,6 +86,7 @@ export function registerApi(
   app: FastifyInstance,
   services: Services,
   authInfo: { mode: 'oidc' | 'password' | 'proxy' | 'none'; logoutUrl: string },
+  options: { warmCaches?: boolean } = {},
 ): void {
   const { profiles, history, resolver, overrides, registry, env } = services;
   const manifestUrl = (id: string) => `${env.PUBLIC_URL.replace(/\/+$/, '')}/p/${id}/manifest.json`;
@@ -279,14 +280,14 @@ export function registerApi(
         withTrailers: total.withTrailers,
         provisional: total.provisional,
         optionalSkipped: total.optionalSkipped,
-        candidates: await candidateCount(services.db, yieldIfDue),
+        // Counted by the indexer thread (it owns the writes; a count walks the 98 MB table): null until its first report.
+        candidates: services.index?.stats()?.candidates ?? null,
         byResult,
       };
     },
   });
   // After a restart the first visit would pay for cold pages: fill the slow caches now, in slices, before anyone asks.
-  // (Not under vitest: a test writes its data after the app starts and expects the first read to see it.)
-  if (!process.env['VITEST'])
+  if (options.warmCaches)
     setImmediate(() => {
       for (const cache of [providerHealthCache, indexCountsCache]) cache.get().catch(() => undefined);
     });
@@ -604,14 +605,17 @@ export function registerApi(
     Querystring: { result?: string; provider?: string; limit?: string; offset?: string; queued?: string };
   }>('/api/requests', async (req) => {
     const { result, provider } = req.query;
-    const { items, total } = history.list({
-      result: result && /^[a-z-]{1,20}$/.test(result) ? result : undefined,
-      provider: provider && /^[a-z0-9-]{1,40}$/.test(provider) ? provider : undefined,
-      // lookups of a warm run are kept apart: ?queued=1 lists them
-      queued: req.query.queued === '1',
-      limit: Math.min(Math.max(Number(req.query.limit) || 50, 1), 200),
-      offset: Math.max(Number(req.query.offset) || 0, 0),
-    });
+    const { items, total } = await history.listSliced(
+      {
+        result: result && /^[a-z-]{1,20}$/.test(result) ? result : undefined,
+        provider: provider && /^[a-z0-9-]{1,40}$/.test(provider) ? provider : undefined,
+        // lookups of a warm run are kept apart: ?queued=1 lists them
+        queued: req.query.queued === '1',
+        limit: Math.min(Math.max(Number(req.query.limit) || 50, 1), 200),
+        offset: Math.max(Number(req.query.offset) || 0, 0),
+      },
+      sliceScheduler(),
+    );
     return redactDeep({ items, total });
   });
 

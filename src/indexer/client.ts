@@ -35,6 +35,8 @@ export type FromIndexer =
         p95: number | null;
         lastError?: { at: number; message: string };
       }[];
+      /** Stored provider answers (`idx_candidates` rows), counted here because the table is large and this thread owns its writes. */
+      candidates?: number;
     }
   | { t: 'ready' }
   | { t: 'ack' }
@@ -65,6 +67,7 @@ export interface IndexClient {
           p95: number | null;
           lastError?: { at: number; message: string };
         }[];
+        candidates?: number;
         at: number;
       }
     | undefined;
@@ -145,6 +148,9 @@ export function startIndexClient(
         queue: services.scheduler.stats(),
         pauses: {},
         providers: [],
+        candidates: Number(
+          (services.db.prepare('SELECT COUNT(*) AS n FROM idx_candidates').get() as { n: number }).n,
+        ),
         at: Date.now(),
       }),
       deliver,
@@ -167,6 +173,7 @@ export function startIndexClient(
           queue: msg.queue,
           pauses: msg.pauses,
           providers: msg.providers,
+          ...(msg.candidates !== undefined ? { candidates: msg.candidates } : {}),
           at: Date.now(),
         };
       else if (msg.t === 'error') options.log(`indexer error: ${msg.message}`);

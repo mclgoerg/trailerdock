@@ -112,15 +112,12 @@ const MUTED_LIMIT = 200;
 export function createGaps({
   db,
   now = () => Date.now(),
-  answerCounts = (profileId, yieldIfDue) => countAnswers(db, profileId, yieldIfDue),
+  answerCounts = async (profileId) => countAnswers(db, profileId),
 }: {
   db: Db;
   now?: () => number;
   /** The published answers of a profile by result (the serving thread passes its cached read). */
-  answerCounts?: (
-    profileId: string,
-    yieldIfDue: () => Promise<void>,
-  ) => Promise<Record<string, AnswerCounts>>;
+  answerCounts?: (profileId: string) => Promise<Record<string, AnswerCounts>>;
 }) {
   const candidatesOf = db.prepare(
     'SELECT outcome FROM idx_candidates WHERE imdb_id = ? AND type = ? ORDER BY provider_id LIMIT 40',
@@ -206,7 +203,7 @@ export function createGaps({
       const counts: Partial<Record<GapKind, number>> = {};
       for (const i of items) counts[i.kind] = (counts[i.kind] ?? 0) + 1;
       // A title served only as a last resort (language unknown) is still a gap: no trailer in a language anyone vouches for.
-      const byResult = Object.entries(await answerCounts(profileId, yieldIfDue));
+      const byResult = Object.entries(await answerCounts(profileId));
       const titles = byResult.reduce((n, [, c]) => n + c.n, 0);
       const bare = byResult.reduce(
         (n, [result, c]) => n + (result === 'language-unknown' ? c.n : c.n - c.withTrailers),

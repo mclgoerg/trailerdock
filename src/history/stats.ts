@@ -266,7 +266,7 @@ export function computeStats(db: Db, range: StatsRange, now: number = Date.now()
     .prepare(
       `WITH latest AS (${newestPerTitle}),
             open AS (SELECT id, ts, COUNT(*) OVER () AS total FROM latest WHERE result != 'preferred')
-       SELECT r.*, o.total AS total FROM (SELECT * FROM open ORDER BY ts DESC LIMIT ?) o JOIN requests r ON r.id = o.id ORDER BY o.ts DESC`,
+       SELECT r.id, r.ts, r.imdb_id, r.type, r.title, r.year, r.result, r.settings, r.providers, r.output, o.total AS total FROM (SELECT * FROM open ORDER BY ts DESC LIMIT ?) o JOIN requests r ON r.id = o.id ORDER BY o.ts DESC`,
     )
     .all(since, ATTENTION_LIMIT) as unknown as (Row & { total: number })[];
   const attentionTotal = attentionRows.length ? Number(attentionRows[0]!.total) : 0;

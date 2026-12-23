@@ -3827,3 +3827,25 @@ h3.group {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr) 44px 16px;
   }
 }
+
+/* the tab row scrolls on narrow screens: a fade at the right edge shows there is more */
+.insights .tabs-wrap {
+  position: relative;
+  margin: 0 0 20px;
+}
+.insights .tabs-wrap .tabs {
+  margin: 0;
+}
+.insights .tabs-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 1px auto;
+  width: 28px;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, var(--bg));
+}
+@media (min-width: 560px) {
+  .insights .tabs-wrap::after {
+    display: none;
+  }
+}

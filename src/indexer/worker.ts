@@ -96,6 +96,16 @@ const feed = setInterval(() => {
     log(`index: title watch failed: ${(error as Error).message}`);
   }
 }, 60_000);
+// `COUNT(*)` walks the whole candidate table: done here, at most every ten minutes, never on the serving thread.
+let candidates: { n: number; at: number } | undefined;
+const candidateCount = (): number => {
+  if (!candidates || Date.now() - candidates.at > 10 * 60_000)
+    candidates = {
+      n: Number((services.db.prepare('SELECT COUNT(*) AS n FROM idx_candidates').get() as { n: number }).n),
+      at: Date.now(),
+    };
+  return candidates.n;
+};
 const stats = setInterval(() => {
   services.syncAddonSecrets();
   post({
@@ -109,6 +119,7 @@ const stats = setInterval(() => {
     providers: services.insights
       .providerHealth(7)
       .map(({ id, p50, p95, lastError }) => ({ id, p50, p95, ...(lastError ? { lastError } : {}) })),
+    candidates: candidateCount(),
   });
 }, 5000);
 // Alerts: the conditions this thread sees (provider failures, upstream pauses, the id map) become alerts every half minute

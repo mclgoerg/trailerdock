@@ -192,20 +192,22 @@ export function InsightsPage() {
         </div>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="Insights sections">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls="tabpanel"
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="tabs-wrap">
+        <div className="tabs" role="tablist" aria-label="Insights sections">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls="tabpanel"
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
       <div id="tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'gaps' && <GapsPanel range={range} />}
@@ -374,8 +376,8 @@ export function InsightsPage() {
                 <small>
                   {num(data.index.answers)} published answers ·{' '}
                   {pct(data.index.answers ? data.index.withTrailers / data.index.answers : null)} with a
-                  trailer · {num(data.index.candidates)} source answers stored · {num(q.perHour)} titles per
-                  hour
+                  trailer · {data.index.candidates === null ? '–' : num(data.index.candidates)} source answers
+                  stored · {num(q.perHour)} titles per hour
                 </small>
                 <small id="provisional-share">
                   Provisional (a core source failed):{' '}
@@ -636,6 +638,7 @@ export function InsightsPage() {
                 {pct(aio.coldWarm.warmShare)} answered from a warm cache · {num(aio.coldWarm.cold)} cold
                 lookups.
               </p>
+              {aio.hours.length === 0 && <p className="muted">No traffic recorded yet.</p>}
               <ul className="hours" aria-label="Lookups per hour">
                 {hourly.map((h, i) => (
                   <li key={h.hour} title={`${h.hour}:00 UTC: ${h.answers} lookups`}>

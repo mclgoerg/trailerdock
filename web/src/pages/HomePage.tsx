@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { api, type ApiError } from '../lib/api';
 import { causeLabel, qualityLabel, relativeTime, statusLine } from '../lib/format';
 import { countOf, groupByTitle, percentOf, sparkHeights, type HomeReport } from '../lib/home';
+import { stripPrivateUse } from '../lib/insights';
 import { languageName } from '../lib/lang';
 import { backdropUrl, langBadge, posterUrl, providerName } from '../lib/media';
 import type { DeliveredItem, Stats } from '../lib/types';
@@ -74,12 +75,12 @@ type NewTrailer = HomeReport['newTrailers'][number];
 function newSpec(n: NewTrailer): PlaySpec | undefined {
   if (!n.stream) return undefined;
   return {
-    title: n.title ?? n.imdbId,
+    title: stripPrivateUse(n.title ?? n.imdbId),
     url: n.stream.url,
     container: n.stream.container,
-    summary: n.stream.title,
+    summary: stripPrivateUse(n.stream.title),
     facts: [
-      { label: 'Stream', value: n.stream.title },
+      { label: 'Stream', value: stripPrivateUse(n.stream.title) },
       ...(n.provider ? [{ label: 'Found by', value: providerName(n.provider) }] : []),
     ],
   };
@@ -91,7 +92,7 @@ const lookupLink = (n: NewTrailer) => `/history?lookup=${n.imdbId}&type=${n.type
 function NewTile({ n }: { n: NewTrailer }) {
   const play = usePlayer();
   const [broken, setBroken] = useState(false);
-  const name = n.title ?? n.imdbId;
+  const name = stripPrivateUse(n.title ?? n.imdbId);
   const spec = newSpec(n);
   const cover = (
     <>
@@ -250,7 +251,7 @@ export function HomePage() {
           {hero ? (
             <>
               <p className="when">New in your index · {relativeTime(hero.ts)}</p>
-              <h1>{hero.title ?? hero.imdbId}</h1>
+              <h1>{stripPrivateUse(hero.title ?? hero.imdbId)}</h1>
               <div className="actions">
                 {heroSpec ? (
                   <button
@@ -267,7 +268,7 @@ export function HomePage() {
                   </Link>
                 )}
                 <div className="stream">
-                  <b>{hero.stream?.title ?? 'Trailer found'}</b>
+                  <b>{stripPrivateUse(hero.stream?.title ?? 'Trailer found')}</b>
                   found by the indexer, not by a request
                 </div>
               </div>
