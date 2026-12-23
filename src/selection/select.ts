@@ -6,6 +6,7 @@ import {
   hiddenTwin,
   listable,
   pickLastResort,
+  USED_NOTE,
   type Curation,
 } from './curation.js';
 import { mergeInto, sameTrailer } from './dedupe.js';
@@ -514,10 +515,38 @@ export function selectTrailers(
       ];
   }
 
+  // "Use it anyway" comes after everything else, so an answer without it is what it was: the trailer goes behind the others
+  // and, when the list is full, takes the place of the last one. Hide wins over it.
+  const use = (curation?.use ?? []).filter((key) => !hidden.has(key));
+  if (use.length) {
+    const listed = new Set(limited.map((q) => candidateKey(q.candidate)));
+    const added: Qualified[] = [];
+    for (const key of use) {
+      if (listed.has(key)) continue;
+      const index = candidates.findIndex((c) => !!c.url && candidateKey(c) === key);
+      if (index < 0) continue;
+      const verdict = classify(index, candidates[index]!, wanted, { ...settings, fallbackEnabled: true });
+      const entry =
+        qualified.find((q) => q.index === index) ??
+        ('qualified' in verdict ? verdict.qualified : listable(index, candidates[index]!, wanted.length));
+      added.push({ ...entry, note: USED_NOTE });
+    }
+    // More marks than places: the newest ones count. A pinned trailer keeps its place.
+    const pinnedFirst = limited[0]?.note === 'pinned by you' ? 1 : 0;
+    const extra = added.slice(Math.max(0, added.length - (cap - pinnedFirst)));
+    for (const q of limited.slice(cap - extra.length))
+      reasons.set(q.index, 'over limit (a trailer you added took the slot)');
+    limited = [...limited.slice(0, cap - extra.length), ...extra];
+  }
+
   const labelOf = (q: Qualified): SourceLabel => labels.get(q.index) ?? parseLabel(q.candidate.title);
   // The last resort does not fill seasons: an unknown-language trailer is listed for the title, whatever its title says.
   const seasonIn = (q: Qualified): number | undefined =>
-    q.evidence === 'unknown' ? undefined : type === 'series' ? labelOf(q).season : undefined;
+    q.evidence === 'unknown' && q.note !== USED_NOTE
+      ? undefined
+      : type === 'series'
+        ? labelOf(q).season
+        : undefined;
   const selected: SelectedItem[] = limited.map((q, i) => ({
     candidate: keptCandidates.get(q.index) ?? q.candidate,
     n: i + 1,
@@ -554,12 +583,15 @@ export function selectTrailers(
   // trailer leads the answer, and what plays first decides: the class follows it, not the rest of the list.
   const startsWith = (s: SelectedItem): ResultClass =>
     !s.fallback ? 'preferred' : s.evidence === 'unknown' ? 'language-unknown' : 'fallback';
+  // Added trailers play after the others, so they only decide the class when there is nothing else.
+  const own = selected.filter((s) => s.note !== USED_NOTE);
+  const judged = own.length ? own : selected;
   const resultClass: ResultClass = selected.length
     ? limited[0]?.note === 'pinned by you'
       ? startsWith(selected[0]!)
-      : selected.some((s) => !s.fallback)
+      : judged.some((s) => !s.fallback)
         ? 'preferred'
-        : selected.every((s) => s.evidence === 'unknown')
+        : judged.every((s) => s.evidence === 'unknown')
           ? 'language-unknown'
           : 'fallback'
     : youtubeHit

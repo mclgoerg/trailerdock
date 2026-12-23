@@ -3852,3 +3852,175 @@ h3.group {
     display: none;
   }
 }
+
+/* ---- Title page ---- */
+.t-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 14px;
+}
+.t-grid h3 {
+  margin: 12px 0 4px;
+}
+.t-grid .info {
+  font-size: 13px;
+  color: var(--muted);
+}
+.t-actions {
+  flex-wrap: wrap;
+}
+/* The page is about curating: pin and hide show without a hover. */
+.t-grid .tile .tile-acts {
+  opacity: 1;
+}
+.btn.t-refresh {
+  background: var(--control);
+  color: var(--fg);
+  border: 1px solid var(--line);
+}
+.t-profile {
+  width: auto;
+}
+.t-two {
+  display: grid;
+  gap: 32px;
+  align-items: start;
+}
+.t-found {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-found li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px 14px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.t-pic {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--muted);
+}
+.t-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.t-found .text b,
+.t-found .text small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.t-found small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.t-found em {
+  font-style: normal;
+  font-weight: 650;
+  color: var(--violet);
+}
+.t-found .btn {
+  grid-column: 2;
+  justify-self: start;
+}
+.t-found .btn,
+.btn.t-more {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 560;
+}
+.btn.t-more {
+  margin-top: 12px;
+}
+.t-facts {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.t-facts h2 {
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+.t-facts dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 10px 16px;
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.t-facts dt {
+  color: var(--muted);
+}
+.t-facts dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+.t-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 0 0;
+  margin-top: 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  text-align: left;
+  font-size: 14px;
+}
+.t-row b,
+.t-row small {
+  display: block;
+}
+.t-row small {
+  color: var(--muted);
+}
+.t-requests {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.t-requests a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+}
+@media (min-width: 660px) {
+  .t-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .t-found li {
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+  }
+  .t-found .btn {
+    grid-column: 3;
+  }
+}
+@media (min-width: 930px) {
+  .t-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .t-two {
+    grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  }
+}

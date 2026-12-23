@@ -1,0 +1,80 @@
+/** Pure helpers of the title page: why a stored trailer is not served, and the index facts in words. */
+import { languageName } from './lang.js';
+
+const name = (tag: string): string => (tag === '?' ? 'another language' : languageName(tag.split('-')[0]!));
+const season = (n: string | undefined): string => (n ? `Season ${n}` : 'The whole series');
+
+/** The selection's decision reasons (`src/selection/select.ts`) in plain words; an unknown one is shown as it is. */
+const REASONS: [RegExp, (m: RegExpExecArray, own: string) => string][] = [
+  [/^hidden by you$/, () => 'Same trailer as one you hid'],
+  [/^(no language information|language unknown)/, () => 'No source states the language'],
+  [/YouTube/, () => 'Only on YouTube: it cannot be played directly'],
+  [/^multi-audio, default (\S+), not trimmable/, (m) => `Starts in ${name(m[1]!)} and cannot be switched`],
+  [/^language not available/, () => 'None of your languages'],
+  [/^language .* not wanted/, (_, own) => `${own} is not one of your languages`],
+  [/^fallback language (\S+) disabled/, (m) => `In ${name(m[1]!)}, and fallback is off`],
+  [
+    /better language evidence than a market code/,
+    () => 'Language only guessed from the market; a better source won',
+  ],
+  [/^duplicate of/, () => 'Same trailer as one already listed'],
+  [
+    /^language (\S+) not needed \((\S+) available\)/,
+    (m) => `In ${name(m[1]!)}; ${name(m[2]!)} trailers exist`,
+  ],
+  [
+    /^(?:season (\d+)|the series) has a trailer in (\S+)/,
+    (m) => `${season(m[1])} has a trailer in ${name(m[2]!)}`,
+  ],
+  [
+    /^the series has trailers in (\S+): no series-level (\S+) fill/,
+    (m) => `For the whole series in ${name(m[2]!)}; ${name(m[1]!)} trailers exist`,
+  ],
+  [/^season (\d+) already has a fill trailer/, (m) => `Season ${m[1]} already has one`],
+  [/^over limit \(maxTrailers\w*=(\d+)\)/, (m) => `The list is full (${m[1]} trailers)`],
+  [/^over limit \(a pinned/, () => 'The pinned trailer took its place'],
+  [/^over limit \(a trailer you added/, () => 'A trailer you added took its place'],
+  [
+    /^(?:season (\d+)|series) already has a trailer, no free slot/,
+    (m) => `${season(m[1])} already has a trailer, and the list is full`,
+  ],
+];
+
+/** `language` is the trailer's own language tag (`??` when unknown). */
+export function plainReason(reason: string, language: string | null): string {
+  const own = language && language !== '??' ? name(language) : 'This language';
+  for (const [pattern, text] of REASONS) {
+    const match = pattern.exec(reason);
+    if (match) return text(match, own);
+  }
+  return reason;
+}
+
+const day = (ts: number | string, now: number): string => {
+  const date = new Date(ts);
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(date.getUTCFullYear() === new Date(now).getUTCFullYear() ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
+};
+
+/** `21 Dec`, or `17 Apr 2011` outside the current year. */
+export const shortDate = (ts: number | string, now = Date.now()): string => day(ts, now);
+
+/** `21 Dec`, or `21 Dec to 22 Dec` when the sources were asked on different days. */
+export function dateSpan(from: number, to: number, now = Date.now()): string {
+  const [a, b] = [day(from, now), day(to, now)];
+  return a === b ? a : `${a} to ${b}`;
+}
+
+export function nextCheck(
+  facts: { queued: boolean; nextRefresh: number | null; freshUntil: number | null },
+  now = Date.now(),
+): string {
+  if (facts.queued) return 'Waiting in line';
+  if (facts.nextRefresh) return facts.nextRefresh <= now ? 'Due now' : day(facts.nextRefresh, now);
+  if (!facts.freshUntil) return 'At the next request';
+  return facts.freshUntil <= now ? 'At the next request' : `When asked after ${day(facts.freshUntil, now)}`;
+}

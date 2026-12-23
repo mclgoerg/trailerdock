@@ -30,7 +30,11 @@ export interface Curation {
   pin?: string;
   hidden: readonly string[];
   allowUnknown: boolean;
+  /** Trailers that take part although a rule dropped them ("Use it anyway"), oldest first. */
+  use?: readonly string[];
 }
+
+export const USED_NOTE = 'used anyway';
 
 /** No audio track at all, or none with evidence: the trailer's language is not stated anywhere. */
 export const statesNoLanguage = (audio: AudioInfo[]): boolean =>

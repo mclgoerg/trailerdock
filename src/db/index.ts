@@ -427,6 +427,21 @@ const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS idx_answers_built ON idx_answers (result, built_at);
   CREATE INDEX IF NOT EXISTS requests_stats ON requests (ts, queued, profile_id, result, imdb_id, type);
   `,
+  `
+  -- what a person said about single trailers of a title (use, wrong-language, wrong-title; no CHECK, so a mark can be added
+  -- without rebuilding the table), and a covering index for the title page's list of requests (the history rows are wide
+  -- and queued sits behind the log, so reading it from the table reads the whole row)
+  CREATE TABLE title_marks (
+    profile_id TEXT NOT NULL,
+    imdb_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    candidate_key TEXT NOT NULL,
+    mark TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, imdb_id, type, candidate_key, mark)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS requests_title ON requests (profile_id, imdb_id, type, ts, queued, result);
+  `,
 ];
 
 export function openDb(path: string): Db {

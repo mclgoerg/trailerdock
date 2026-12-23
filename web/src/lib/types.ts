@@ -1,6 +1,7 @@
 // Type-only imports from the server: nothing of it ends up in the bundle.
 import type { RequestRecord, RequestSummary } from '../../../src/history/types';
 import type { Settings } from '../../../src/settings/schema';
+import type { createTitlePage } from '../../../src/title-page';
 
 export type { RequestRecord, RequestSummary, Settings };
 
@@ -386,3 +387,8 @@ export interface ServedAnswer {
   overrides: TitleOverridesView;
   items: ServedItem[];
 }
+
+/** `GET /api/title/:type/:imdbId`: what the title page shows beside the served answer. */
+export type TitleInfo = ReturnType<ReturnType<typeof createTitlePage>['get']> & {
+  profiles: { id: string; name: string }[];
+};
