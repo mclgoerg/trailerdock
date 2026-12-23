@@ -389,6 +389,10 @@ const MIGRATIONS: string[] = [
   -- next to the provisional share (which only core providers cause); the previous image's inserts name their columns and still work
   ALTER TABLE idx_answers ADD COLUMN optional_skipped INTEGER NOT NULL DEFAULT 0;
   `,
+  // `GET /api/connect` reads the newest request time of the index on the serving thread: an index instead of a full scan
+  `
+  CREATE INDEX IF NOT EXISTS idx_titles_last_requested ON idx_titles (last_requested);
+  `,
 ];
 
 export function openDb(path: string): Db {

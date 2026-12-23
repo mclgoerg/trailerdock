@@ -44,6 +44,7 @@ describe('POST /api/preview (dry run)', () => {
     const count = () =>
       Number((world.services.db.prepare('SELECT COUNT(*) AS n FROM idx_answers').get() as { n: number }).n);
     const before = count();
+    const calls = world.fake.calls.length;
     const saved = (await t.api('GET', `/api/profiles/${world.profileId}`)).body.settings;
 
     // Saved settings: Filmstarts has the German trailer.
@@ -67,6 +68,8 @@ describe('POST /api/preview (dry run)', () => {
     expect(trial.body.items).toHaveLength(1);
 
     expect(count()).toBe(before);
+    // No provider, id or image request: the selection runs over what the index stores.
+    expect(world.fake.calls.length).toBe(calls);
     expect((await t.api('GET', `/api/profiles/${world.profileId}`)).body.settings).toEqual(saved);
   });
 
@@ -95,6 +98,23 @@ describe('POST /api/preview (dry run)', () => {
   });
 });
 
+describe('lookup from the dry run', () => {
+  it('POST /api/resolve looks the title up for the given profile, not the first one', async () => {
+    const world = await t.open();
+    const second = (await t.api('POST', '/api/profiles', { name: 'second' })).body.id as string;
+    expect(second).not.toBe(world.profileId);
+    const { body } = await t.api('POST', '/api/resolve', {
+      imdbId: 'tt16311594',
+      type: 'movie',
+      profileId: second,
+    });
+    expect(body.profileId).toBe(second);
+    expect(
+      (await t.api('POST', '/api/resolve', { imdbId: 'tt16311594', type: 'movie' })).body.profileId,
+    ).toBe(world.profileId);
+  });
+});
+
 describe('Settings and Connect numbers', () => {
   it('GET /api/provider-stats lists what each source supports for a language', async () => {
     await t.open();
@@ -112,5 +132,10 @@ describe('Settings and Connect numbers', () => {
     seed(world, 'tt0000104');
     world.services.db.prepare('UPDATE idx_titles SET last_requested = ?').run(NOW);
     expect((await t.api('GET', '/api/connect')).body.lastRequestAt).toBe(NOW);
+    // The newest request time is read through an index, not a scan of the whole table on the serving thread.
+    const plan = world.services.db
+      .prepare('EXPLAIN QUERY PLAN SELECT MAX(last_requested) FROM idx_titles')
+      .all() as { detail: string }[];
+    expect(plan.map((r) => r.detail).join(' ')).toContain('idx_titles_last_requested');
   });
 });

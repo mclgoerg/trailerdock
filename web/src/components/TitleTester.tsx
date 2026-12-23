@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, type ApiError } from '../lib/api';
 import { NONE_REASON_LABEL, RESULT_LABEL } from '../lib/format';
 import type { PreviewAnswer, Settings } from '../lib/types';
@@ -9,7 +9,7 @@ type Kind = '' | 'movie' | 'series';
 /** What Odin lists for a title: the stream names in order, in a phone-like card. */
 export function OdinList({ title, items }: { title?: string; items: string[] }) {
   return (
-    <div className="odin" role="group" aria-label="As Odin lists it">
+    <div className="odin-list" role="group" aria-label="As Odin lists it">
       <small>Odin · Trailers{title ? ` · ${title}` : ''}</small>
       {items.length ? (
         <ol>
@@ -49,6 +49,12 @@ export function TitleTester({
   const [answer, setAnswer] = useState<PreviewAnswer>();
   const [looked, setLooked] = useState<{ title?: string; items: string[] }>();
 
+  // A result belongs to the settings it was computed with: a change makes it stale.
+  useEffect(() => {
+    setAnswer(undefined);
+    setLooked(undefined);
+  }, [settings]);
+
   async function run(e?: FormEvent) {
     e?.preventDefault();
     setBusy(true);
@@ -70,7 +76,7 @@ export function TitleTester({
     setBusy(true);
     setError(undefined);
     try {
-      const record = await api.resolve(imdbId.trim(), type);
+      const record = await api.resolve(imdbId.trim(), type, profileId);
       setLooked({
         title: record.title,
         items: record.output.trailerStreams.map((s) => s.title),

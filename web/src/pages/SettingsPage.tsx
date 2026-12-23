@@ -43,6 +43,8 @@ const SECTIONS = [
   ['advanced', 'Advanced', 'settings'],
 ] as const;
 const ADDON = 'stremio-addon';
+/** Bar width in percent per unit of share: the bar is full at a 25% share (the biggest source sits near 20%). */
+const BAR_PER_SHARE = 400;
 
 /** Greys out and disables everything inside while the environment manages the profile. */
 function Lock({ locked, children }: { locked: boolean; children: ReactNode }) {
@@ -117,7 +119,7 @@ function ProviderRow({
           <span className="win" title="Answers where only this source had the preferred-language trailer">
             {share !== null && (
               <i className="bar">
-                <b style={{ width: `${Math.min(100, Math.round(share * 400))}%` }} />
+                <b style={{ width: `${Math.min(100, Math.round(share * BAR_PER_SHARE))}%` }} />
               </i>
             )}
             {winLabel(share)}

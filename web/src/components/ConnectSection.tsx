@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { pct } from '../lib/format';
 import { connectNeedsAttention, jellyfinHint, lastRequestLabel } from '../lib/providers';
 import type { ConnectInfo, Profile } from '../lib/types';
-import { Fold } from './Fold';
+import { Fold, revealId } from './Fold';
 import { Icon } from './Icon';
 import { TitleTester } from './TitleTester';
 
@@ -20,11 +20,19 @@ export function ConnectSection({
   onCopy: () => void;
 }) {
   const [info, setInfo] = useState<ConnectInfo>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     api
       .connect()
-      .then(setInfo)
-      .catch(() => undefined);
+      .then((i) => {
+        setInfo(i);
+        // The section may grow once the numbers are in: keep a #hash arrival on its target.
+        requestAnimationFrame(() => {
+          const hash = window.location.hash.slice(1);
+          if (hash && hash !== 'setup') revealId(hash);
+        });
+      })
+      .catch(() => setFailed(true));
   }, []);
 
   const hint = jellyfinHint(profile.settings.maxTrailersSeries);
@@ -59,7 +67,9 @@ export function ConnectSection({
         <b className="no">2</b>
         <div>
           <h3>AIOMetadata is asking</h3>
-          {!info ? (
+          {failed ? (
+            <p className="notice error">Could not read the request data. Reload the page to try again.</p>
+          ) : !info ? (
             <p className="muted">Checking…</p>
           ) : (
             <ul className="checks">
@@ -93,17 +103,21 @@ export function ConnectSection({
   return (
     <section id="setup">
       <h2>Connect</h2>
-      {info && !connectNeedsAttention(info.lastRequestAt) ? (
-        <Fold
-          id="setupSteps"
-          title="Setup check"
-          summary={`${lastRequestLabel(info.lastRequestAt)} · ${info.answers24h.toLocaleString('en-US')} answers in 24 h`}
-        >
-          {steps}
-        </Fold>
-      ) : (
-        steps
-      )}
+      {/* Folded until the numbers are in (so the page does not jump), open when the steps still matter or the check failed. */}
+      <Fold
+        id="setupSteps"
+        title="Setup check"
+        open={failed || (!!info && connectNeedsAttention(info.lastRequestAt))}
+        summary={
+          info
+            ? `${lastRequestLabel(info.lastRequestAt)} · ${info.answers24h.toLocaleString('en-US')} answers in 24 h`
+            : failed
+              ? 'Check failed'
+              : 'Checking…'
+        }
+      >
+        {steps}
+      </Fold>
     </section>
   );
 }

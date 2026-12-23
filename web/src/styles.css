@@ -3107,7 +3107,6 @@ h3.group {
   }
 }
 .layout section.dryrun {
-  margin-top: -14px;
   display: grid;
   gap: 8px;
   padding: 16px;
@@ -3119,7 +3118,7 @@ h3.group {
   margin: 0;
   font-size: 16px;
 }
-.pill.new {
+.dryrun .pill.new {
   margin-left: 4px;
   color: var(--violet, #b49bff);
   background: color-mix(in srgb, var(--violet, #b49bff) 18%, transparent);
@@ -3142,7 +3141,8 @@ h3.group {
 .tester .testResult p {
   margin: 0;
 }
-.odin {
+.tester .odin-list {
+  color: #fff;
   max-width: 420px;
   padding: 12px;
   border: 1px solid var(--line);
@@ -3151,33 +3151,39 @@ h3.group {
   display: grid;
   gap: 8px;
 }
-.odin ol {
+.tester .odin-list ol {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 6px;
 }
-.odin li {
+.tester .odin-list li {
+  color: #fff;
+  background: #1d2025;
   display: flex;
   gap: 10px;
   align-items: center;
   padding: 9px 12px;
   border-radius: 10px;
-  background: var(--panel);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.odin li .n {
-  color: var(--muted);
+.tester .odin-list small,
+.tester .odin-list p {
+  color: #9aa0a6;
+  margin: 0;
+}
+.tester .odin-list li .n {
+  color: #9aa0a6;
   font-size: 12px;
   min-width: 10px;
 }
-.steps {
+#setup .steps {
   display: grid;
   gap: 14px;
 }
-.step {
+#setup .step {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
   gap: 14px;
@@ -3185,7 +3191,7 @@ h3.group {
   border: 1px solid var(--line);
   border-radius: 14px;
 }
-.step .no {
+#setup .step .no {
   display: grid;
   place-items: center;
   width: 28px;
@@ -3195,38 +3201,38 @@ h3.group {
   color: var(--bg);
   font-size: 14px;
 }
-.step h3 {
+#setup .step h3 {
   margin: 0 0 4px;
   font-size: 17px;
 }
-.step p {
+#setup .step p {
   margin: 0 0 10px;
 }
-.step .flex input {
+#setup .step .flex input {
   flex: 1;
   min-width: 0;
 }
-.checks {
+#setup .checks {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 8px;
 }
-.checks li {
+#setup .checks li {
   display: flex;
   gap: 8px;
   align-items: flex-start;
 }
-.checks li .icon {
+#setup .checks li .icon {
   flex: none;
   margin-top: 2px;
 }
-.checks li.ok .icon {
+#setup .checks li.ok .icon {
   color: var(--mint);
 }
-.checks li.warn .icon,
-.checks li.wait .icon {
+#setup .checks li.warn .icon,
+#setup .checks li.wait .icon {
   color: var(--amber);
 }
 .tester .flex select {
