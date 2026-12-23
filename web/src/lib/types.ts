@@ -208,6 +208,7 @@ export interface InsightsReport {
     optionalSkipped: number;
     candidates: number | null;
     byResult: Record<string, number>;
+    byType: Record<'movie' | 'series', Record<string, number>>;
     dropped: number;
   };
   performance: PerformanceReport;

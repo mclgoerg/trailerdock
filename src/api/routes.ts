@@ -7,8 +7,11 @@ import { createIndexReader } from '../indexer/store.js';
 import { fingerprint } from '../answer.js';
 import { addonStats, computeStats } from '../history/stats.js';
 import { createSlicedCache, sliceScheduler } from '../sliced.js';
-import { createAnswerCountsCache } from '../index-counts.js';
+import { createAnswerCountsCache, typeCounts } from '../index-counts.js';
+import { registerNotifyRoutes } from './notify-routes.js';
+import { createWatchedTitles } from '../notify/watched.js';
 import { createGaps } from '../gaps.js';
+import { registerLibraryApi } from './library.js';
 import type { ProviderRunSummary } from '../history/types.js';
 import type { Candidate } from '../providers/types.js';
 import { candidateKey } from '../selection/curation.js';
@@ -261,6 +264,7 @@ export function registerApi(
     compute: async (yieldIfDue) => {
       const byResult: Record<string, number> = {};
       const total = { n: 0, withTrailers: 0, provisional: 0, optionalSkipped: 0 };
+      const byType: Record<'movie' | 'series', Record<string, number>> = { movie: {}, series: {} };
       for (const { id } of profiles.list()) {
         for (const [result, c] of Object.entries(await answerCounts.get(id))) {
           byResult[result] = (byResult[result] ?? 0) + c.n;
@@ -268,6 +272,11 @@ export function registerApi(
           total.withTrailers += c.withTrailers;
           total.provisional += c.provisional;
           total.optionalSkipped += c.optionalSkipped;
+        }
+        await yieldIfDue();
+        for (const { type, result, n } of typeCounts(services.db, id)) {
+          const counts = byType[type as 'movie' | 'series'];
+          if (counts) counts[result] = (counts[result] ?? 0) + n;
         }
         await yieldIfDue();
       }
@@ -284,6 +293,7 @@ export function registerApi(
         // Counted by the indexer thread (it owns the writes; a count walks the 98 MB table): null until its first report.
         candidates: services.index?.stats()?.candidates ?? null,
         byResult,
+        byType,
       };
     },
   });
@@ -499,6 +509,13 @@ export function registerApi(
     });
   });
 
+  const library = registerLibraryApi(
+    app,
+    { db: services.readDb, profiles, publicUrl: env.PUBLIC_URL },
+    options,
+  );
+  registerNotifyRoutes(app, services);
+
   /** "Send test alert": goes out through the configured transports, once, only when someone presses the button. */
   app.post('/api/alerts/test', async () => redactDeep({ alert: await services.alerts.sendTest() }));
 
@@ -596,6 +613,7 @@ export function registerApi(
     await retryBusy(() => {
       profiles.delete(id);
       titleOverridesWrite.dropProfile(id);
+      createWatchedTitles(services.db).dropProfile(id);
     });
     services.syncAddonSecrets();
     return reply.code(204).send();
@@ -691,27 +709,44 @@ export function registerApi(
     })
     .strict();
 
-  app.get<{ Querystring: { range?: string; profile?: string } }>('/api/gaps', async (req, reply) => {
-    const range = z.enum(['24h', '7d', '30d']).safeParse(req.query.range ?? '7d');
-    if (!range.success)
-      return reply
-        .code(400)
-        .send({ error: 'validation', issues: [{ path: 'range', message: 'must be 24h, 7d or 30d' }] });
-    const profileId = req.query.profile ?? profiles.list()[0]!.id;
-    if (!PROFILE_ID.test(profileId) || !profiles.get(profileId))
-      return reply.code(404).send({ error: 'not found' });
-    const days = range.data === '24h' ? 1 : range.data === '7d' ? 7 : 30;
-    return redactDeep({
-      range: range.data,
-      profileName: profiles.get(profileId)!.name,
-      ...(await gapsRead.report(
-        profileId,
-        days,
-        profiles.get(profileId)!.settings.unknownLanguageLastResort,
-        sliceScheduler(),
-      )),
-    });
-  });
+  app.get<{ Querystring: { range?: string; profile?: string; limit?: string } }>(
+    '/api/gaps',
+    async (req, reply) => {
+      const range = z.enum(['24h', '7d', '30d']).safeParse(req.query.range ?? '7d');
+      if (!range.success)
+        return reply
+          .code(400)
+          .send({ error: 'validation', issues: [{ path: 'range', message: 'must be 24h, 7d or 30d' }] });
+      const profileId = req.query.profile ?? profiles.list()[0]!.id;
+      if (!PROFILE_ID.test(profileId) || !profiles.get(profileId))
+        return reply.code(404).send({ error: 'not found' });
+      const days = range.data === '24h' ? 1 : range.data === '7d' ? 7 : 30;
+      const limit = z.coerce.number().int().min(1).max(50).optional().safeParse(req.query.limit);
+      if (!limit.success)
+        return reply
+          .code(400)
+          .send({ error: 'validation', issues: [{ path: 'limit', message: 'must be 1 to 50' }] });
+      // With a limit (the Overview's few rows): those titles only, without the muted list and the index counts.
+      if (limit.data)
+        return redactDeep({
+          range: range.data,
+          profileName: profiles.get(profileId)!.name,
+          profileId,
+          lastResort: profiles.get(profileId)!.settings.unknownLanguageLastResort,
+          items: await gapsRead.mostAsked(profileId, days, limit.data, sliceScheduler()),
+        });
+      return redactDeep({
+        range: range.data,
+        profileName: profiles.get(profileId)!.name,
+        ...(await gapsRead.report(
+          profileId,
+          days,
+          profiles.get(profileId)!.settings.unknownLanguageLastResort,
+          sliceScheduler(),
+        )),
+      });
+    },
+  );
 
   for (const method of ['PUT', 'DELETE'] as const) {
     app.route<{ Params: Record<string, string> }>({
@@ -821,6 +856,7 @@ export function registerApi(
       );
       if (!ok) return reply.code(409).send({ error: 'too many hidden trailers' });
       services.index?.titleChanged(params.profileId, imdbId, params.type);
+      library.expire(params.profileId);
       return redactDeep(
         describeOverrides(titleOverridesWrite.get(params.profileId, imdbId, params.type), candidates),
       );
@@ -842,6 +878,7 @@ export function registerApi(
         titleOverridesWrite.remove(params.profileId, imdbId, params.type, body.action, body.key ?? ''),
       );
       services.index?.titleChanged(params.profileId, imdbId, params.type);
+      library.expire(params.profileId);
       return reply.code(204).send();
     },
   );
@@ -931,7 +968,7 @@ export function registerApi(
   });
 
   // ---- Title page: index facts, unused trailers, refresh and marks ----
-  registerTitleRoutes(app, services);
+  registerTitleRoutes(app, services, library.expire);
 
   // ---- Settings: provider numbers, dry run, Connect ----
 

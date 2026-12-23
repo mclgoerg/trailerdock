@@ -59,13 +59,14 @@ profiles created in the UI without one; `PROFILE_LANGUAGE` wins when both are se
 
 ### Alerts and diagnostics
 
-| Variable                                              | Default   | Meaning                                                                                              |
-| ----------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------- |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`              | empty     | Telegram alerts; both or neither. Without them alerts are only listed in the UI                      |
-| `ALERT_PROVIDER_MINUTES`, `ALERT_QUIET_HOURS`         | `15`, `6` | a provider failing this long raises an alert; the same alert is not repeated within the quiet period |
-| `TRACE_HTTP`                                          | `false`   | log one line per outgoing request (host, path, status, ms)                                           |
-| `PROVIDER_BASE_OVERRIDE_<APPLE\|WEBEDIA\|MUBI\|TMDB>` | unset     | test overrides, e.g. `https://127.0.0.1:9` to simulate an outage                                     |
-| `INDEX_INLINE`                                        | `false`   | runs the indexer in the server thread (tests only)                                                   |
+| Variable                                              | Default   | Meaning                                                                                                           |
+| ----------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`              | empty     | Telegram alerts; both or neither. Telegram, ntfy and a webhook can also be set up under Insights, Activity        |
+| `OUTBOUND_ALLOWED_PRIVATE_HOSTS`                      | empty     | Private hosts an ntfy or webhook address may point to (`ntfy,192.168.1.10,*.home.arpa`); http is allowed for them |
+| `ALERT_PROVIDER_MINUTES`, `ALERT_QUIET_HOURS`         | `15`, `6` | a provider failing this long raises an alert; the same alert is not repeated within the quiet period              |
+| `TRACE_HTTP`                                          | `false`   | log one line per outgoing request (host, path, status, ms)                                                        |
+| `PROVIDER_BASE_OVERRIDE_<APPLE\|WEBEDIA\|MUBI\|TMDB>` | unset     | test overrides, e.g. `https://127.0.0.1:9` to simulate an outage                                                  |
+| `INDEX_INLINE`                                        | `false`   | runs the indexer in the server thread (tests only)                                                                |
 
 ## Authentication modes
 

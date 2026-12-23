@@ -186,7 +186,11 @@ describe('insights and alerts', () => {
       });
       alerts.raise({ kind: 'cloudflare', key: 'k1', title: 't', body: 'b' });
       await alerts.flush();
-      expect(alerts.last()[0]).toMatchObject({ state: 'pending', attempts: 1, lastError: 'network down' });
+      expect(alerts.last()[0]).toMatchObject({
+        state: 'pending',
+        attempts: 1,
+        lastError: 'fake: network down',
+      });
       expect(await alerts.flush()).toBe(0); // backoff: not due yet
       tick(60_000);
       fail = false;

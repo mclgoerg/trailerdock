@@ -6,33 +6,34 @@ import {
   pct,
   preferredShare,
   relativeTime,
-  resultSummary,
   smallShare,
   spanLabel,
 } from '../lib/format';
 import { plural } from '../lib/gaps';
-import { durationLabel, eventLoopTone, hourSlots, hourTick, newest, stripPrivateUse } from '../lib/insights';
+import { durationLabel, eventLoopTone, hourSlots, hourTick } from '../lib/insights';
 import { languageName } from '../lib/lang';
 import { providerName, upstreamName } from '../lib/media';
 import type { InsightsReport } from '../lib/types';
 import { Fold, revealId } from '../components/Fold';
-import { TitlePoster } from '../components/TitlePoster';
+import { ActivityPanel } from '../components/ActivityPanel';
+import { MostAsked, TypeCoverage } from '../components/OverviewCoverage';
 import { GapsPanel } from '../components/GapsPanel';
 import { Icon } from '../components/Icon';
-import { useToast } from '../components/Player';
 import { Link } from '../router';
 
 type Range = '24h' | '7d' | '30d';
-type Tab = 'overview' | 'gaps' | 'sources' | 'index';
+type Tab = 'overview' | 'gaps' | 'sources' | 'index' | 'activity';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'gaps', label: 'Gaps' },
   { id: 'sources', label: 'Sources' },
   { id: 'index', label: 'Index & budget' },
+  { id: 'activity', label: 'Activity' },
 ];
 /** Hash links (`/insights#gaps`, `#budget`) open the tab that holds their target. */
 const TAB_OF_HASH: Record<string, Tab> = {
+  activity: 'activity',
   gaps: 'gaps',
   sources: 'sources',
   index: 'index',
@@ -93,14 +94,9 @@ function Block({
 }
 
 export function InsightsPage() {
-  const toast = useToast();
   const [range, setRange] = useState<Range>('24h');
   const [data, setData] = useState<InsightsReport>();
   const [error, setError] = useState<string>();
-  const [sending, setSending] = useState(false);
-  const [allTitles, setAllTitles] = useState(false);
-  const [allAlerts, setAllAlerts] = useState(false);
-  const [allTrailers, setAllTrailers] = useState(false);
   const [tab, setTabState] = useState<Tab>(tabFromHash);
   useEffect(() => {
     const onHash = () => setTabState(tabFromHash());
@@ -125,23 +121,10 @@ export function InsightsPage() {
   useEffect(() => {
     if (loaded) revealId(window.location.hash.slice(1));
   }, [loaded, tab]);
-
-  async function test() {
-    setSending(true);
-    try {
-      const r = await api.sendTestAlert();
-      toast(
-        r.alert.state === 'local'
-          ? 'Test alert recorded (no transport configured)'
-          : `Test alert: ${r.alert.state}`,
-      );
-      load();
-    } catch (e) {
-      toast((e as Error).message);
-    } finally {
-      setSending(false);
-    }
-  }
+  // On a narrow screen the tab row scrolls: keep the open tab in view.
+  useEffect(() => {
+    document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [loaded, tab]);
 
   if (error)
     return (
@@ -155,7 +138,7 @@ export function InsightsPage() {
         <p className="muted">Loading…</p>
       </div>
     );
-  const { coverage: cov, providers: prov, queue: q, aiometadata: aio, alerts, performance: perf } = data;
+  const { coverage: cov, providers: prov, queue: q, aiometadata: aio, performance: perf } = data;
   const reasons = Object.entries(cov.noneReasons)
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1]);
@@ -173,9 +156,8 @@ export function InsightsPage() {
       b.ok + b.empty - (a.ok + a.empty) ||
       a.id.localeCompare(b.id),
   );
-  const titles = allTitles ? data.topNone : data.topNone.slice(0, 5);
-  const alertCount = alerts.last.length;
-  const wantedTags = [...new Set(cov.byProfile.map((p) => p.language))];
+  // "German", not "German (Germany)": the region says nothing about what was found.
+  const wantedTags = [...new Set(cov.byProfile.map((p) => p.language.split('-')[0]!))];
   const preferredLanguage = wantedTags.length === 1 ? languageName(wantedTags[0]!) : 'the preferred language';
   const showProfiles = data.profileCount > 1 && cov.byProfile.length > 0;
 
@@ -183,13 +165,16 @@ export function InsightsPage() {
     <div className="shell page insights">
       <div className="s-title">
         <h1>Insights</h1>
-        <div className="period" role="group" aria-label="Range">
-          {(['24h', '7d', '30d'] as const).map((r) => (
-            <button key={r} aria-pressed={range === r} onClick={() => setRange(r)}>
-              {r}
-            </button>
-          ))}
-        </div>
+        {/* Activity is a feed of the last 30 days: the range picks nothing there. */}
+        {tab !== 'activity' && (
+          <div className="period" role="group" aria-label="Range">
+            {(['24h', '7d', '30d'] as const).map((r) => (
+              <button key={r} aria-pressed={range === r} onClick={() => setRange(r)}>
+                {r}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="tabs-wrap">
@@ -211,6 +196,7 @@ export function InsightsPage() {
       </div>
       <div id="tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'gaps' && <GapsPanel range={range} />}
+        {tab === 'activity' && <ActivityPanel />}
 
         {tab === 'overview' && (
           <>
@@ -252,24 +238,14 @@ export function InsightsPage() {
             <Block id="coverage" title="Coverage">
               <div className="cols">
                 <div className="panel">
-                  <h3>By language</h3>
-                  <ul className="irows" aria-label="Coverage by language">
-                    {cov.byLanguage.map((l) => (
-                      <li key={l.key}>
-                        <span className="k">{l.key}</span>
-                        <Bar value={preferredShare(l.results) ?? 0} behind={coverageShare(l.results) ?? 0} />
-                        <span className="v">{pct(preferredShare(l.results))}</span>
-                        <small className="sub">
-                          {pct(coverageShare(l.results))} with a trailer · {resultSummary(l.results)}
-                        </small>
-                      </li>
-                    ))}
-                    {!cov.byLanguage.length && <li className="muted">No lookups in this period.</li>}
-                  </ul>
+                  <h3>
+                    Movies and series <small>all indexed titles</small>
+                  </h3>
+                  <TypeCoverage byType={data.index.byType} language={preferredLanguage} />
                   {showProfiles && (
                     <>
-                      <h3>By profile and type</h3>
-                      <ul className="irows" aria-label="Coverage by profile and type">
+                      <h3>By profile</h3>
+                      <ul className="irows" aria-label="Coverage by profile">
                         {cov.byProfile.map((p) => (
                           <li key={`${p.profileId}-${p.language}`}>
                             <span className="k">
@@ -280,16 +256,6 @@ export function InsightsPage() {
                               behind={coverageShare(p.results) ?? 0}
                             />
                             <span className="v">{pct(preferredShare(p.results))}</span>
-                          </li>
-                        ))}
-                        {cov.byType.map((t) => (
-                          <li key={t.key}>
-                            <span className="k">{t.key === 'series' ? 'Series' : 'Movies'}</span>
-                            <Bar
-                              value={preferredShare(t.results) ?? 0}
-                              behind={coverageShare(t.results) ?? 0}
-                            />
-                            <span className="v">{pct(preferredShare(t.results))}</span>
                           </li>
                         ))}
                       </ul>
@@ -313,33 +279,7 @@ export function InsightsPage() {
                   </ul>
                 </div>
               </div>
-              {data.topNone.length > 0 && (
-                <>
-                  <h3>Most asked without a trailer</h3>
-                  <ul className="titles" aria-label="Top titles without a trailer">
-                    {titles.map((t) => (
-                      <li key={`${t.profileId}-${t.imdbId}`}>
-                        <TitlePoster poster={t.poster} title={t.title} />
-                        <span>
-                          <b>{t.title ?? t.imdbId}</b>
-                          <small>
-                            {t.language} · {NONE_REASON_LABEL[t.reason] ?? t.reason} · asked {t.n}×
-                          </small>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {data.topNone.length > 5 && (
-                    <button type="button" className="btn quiet" onClick={() => setAllTitles(!allTitles)}>
-                      {allTitles ? 'Show fewer' : `Show all ${data.topNone.length}`}
-                      <Icon name="down" className={allTitles ? 'up' : ''} />
-                    </button>
-                  )}
-                  <button type="button" className="btn quiet" onClick={() => setTab('gaps')}>
-                    Work through them in Gaps
-                  </button>
-                </>
-              )}
+              <MostAsked range={range} onAllGaps={() => setTab('gaps')} />
             </Block>
           </>
         )}
@@ -515,71 +455,6 @@ export function InsightsPage() {
 
         {tab === 'overview' && (
           <>
-            <Fold
-              id="activity"
-              title="Activity"
-              summary={`${alertCount} alert${alertCount === 1 ? '' : 's'} · ${
-                data.newTrailers.length ? `${data.newTrailers.length} new trailers` : 'nothing new found'
-              }`}
-            >
-              <h3>Alerts</h3>
-              <p className="muted">
-                {alerts.transports.length
-                  ? `Delivered through ${alerts.transports.join(', ')}.`
-                  : 'Alerts are only listed here; to get them elsewhere, set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.'}{' '}
-                {alerts.counts['sent'] ?? 0} sent · {alerts.counts['pending'] ?? 0} waiting ·{' '}
-                {alerts.counts['failed'] ?? 0} failed · {alerts.counts['local'] ?? 0} recorded.
-              </p>
-              <ul className="titles" aria-label="Last alerts">
-                {newest(alerts.last, allAlerts).map((a) => (
-                  <li key={a.id}>
-                    <span className="ph" />
-                    <span>
-                      <b>{stripPrivateUse(a.title)}</b>
-                      <small>
-                        {a.state} · {relativeTime(a.ts)} · {a.body}
-                        {a.lastError ? ` · ${a.lastError}` : ''}
-                      </small>
-                    </span>
-                  </li>
-                ))}
-                {!alerts.last.length && <li className="muted">No alerts yet.</li>}
-              </ul>
-              {alerts.last.length > 5 && (
-                <button type="button" className="btn quiet" onClick={() => setAllAlerts(!allAlerts)}>
-                  {allAlerts ? 'Show fewer' : `Show all ${alerts.last.length}`}
-                  <Icon name="down" className={allAlerts ? 'up' : ''} />
-                </button>
-              )}
-              <button className="btn" id="testAlert" onClick={test} disabled={sending}>
-                <Icon name="alert" /> Send test alert
-              </button>
-              <h3>New trailers found</h3>
-              <ul className="titles" aria-label="New trailers">
-                {newest(data.newTrailers, allTrailers).map((e) => (
-                  <li key={e.id}>
-                    <span className="ph" />
-                    <span>
-                      <b>{stripPrivateUse(e.title ?? e.imdbId)}</b>
-                      <small>
-                        {e.kind.replace('_', ' ')} · {e.provider ? providerName(e.provider) : ''} ·{' '}
-                        {stripPrivateUse(e.detail)} · {relativeTime(e.ts)}
-                      </small>
-                    </span>
-                  </li>
-                ))}
-                {!data.newTrailers.length && (
-                  <li className="muted">Nothing new yet. Upcoming and recent titles are refreshed daily.</li>
-                )}
-              </ul>
-              {data.newTrailers.length > 5 && (
-                <button type="button" className="btn quiet" onClick={() => setAllTrailers(!allTrailers)}>
-                  {allTrailers ? 'Show fewer' : `Show all ${data.newTrailers.length}`}
-                  <Icon name="down" className={allTrailers ? 'up' : ''} />
-                </button>
-              )}
-            </Fold>
-
             <Fold
               id="advanced"
               title="Advanced"

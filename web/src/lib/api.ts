@@ -1,6 +1,8 @@
+import type { ActivityReport, NotifyView } from './activity';
 import type { GapsReport } from './gaps';
 import type { ProviderStats } from './providers';
 import type { HomeReport } from './home';
+import type { LibraryPageData, LibraryView, NewTrailersData, ReleasesData } from './library';
 import type {
   AddonStat,
   ConnectInfo,
@@ -67,9 +69,37 @@ export const api = {
   preview: (body: { imdbId: string; type?: 'movie' | 'series'; settings: unknown; profileId: string }) =>
     call<PreviewAnswer>('POST', '/api/preview', body),
   connect: () => call<ConnectInfo>('GET', '/api/connect'),
-  sendTestAlert: () => call<{ alert: { state: string } }>('POST', '/api/alerts/test', {}),
+  sendTestAlert: () =>
+    call<{ alert: { state: string; results?: { channel: string; ok: boolean; error?: string }[] } }>(
+      'POST',
+      '/api/alerts/test',
+      {},
+    ),
+  activity: () => call<ActivityReport>('GET', '/api/activity'),
+  notify: () => call<NotifyView>('GET', '/api/notify'),
+  saveChannel: (id: string, config: Record<string, string>) =>
+    call<void>('PUT', `/api/notify/channels/${id}`, config),
+  removeChannel: (id: string) => call<void>('DELETE', `/api/notify/channels/${id}`),
+  setNotifyEvents: (events: Partial<NotifyView['events']>) => call<void>('PUT', '/api/notify/events', events),
   home: (profile?: string) =>
     call<HomeReport>('GET', `/api/home${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`),
+  library: (view: LibraryView, cursor?: string, limit?: number) => {
+    const params = new URLSearchParams({ sort: view.sort });
+    for (const key of ['profile', 'state', 'type', 'q'] as const) if (view[key]) params.set(key, view[key]);
+    if (cursor) params.set('cursor', cursor);
+    if (limit) params.set('limit', String(limit));
+    return call<LibraryPageData>('GET', `/api/library?${params}`);
+  },
+  releases: (profile?: string) =>
+    call<ReleasesData>(
+      'GET',
+      `/api/library/releases${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
+    ),
+  newTrailers: (profile?: string) =>
+    call<NewTrailersData>(
+      'GET',
+      `/api/library/new-trailers${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
+    ),
   stats: (range: '24h' | '7d') => call<Stats>('GET', `/api/stats?range=${range}`),
   providers: () => call<{ providers: ProviderStatus[] }>('GET', '/api/providers').then((r) => r.providers),
   profiles: () => call<{ profiles: Profile[] }>('GET', '/api/profiles').then((r) => r.profiles),
@@ -116,6 +146,9 @@ export const api = {
     call<Override>('PUT', `/api/overrides/${o.imdbId}`, { appleId: o.appleId, kind: o.kind }),
   deleteOverride: (imdbId: string) => call<void>('DELETE', `/api/overrides/${imdbId}`),
   gaps: (range: string) => call<GapsReport>('GET', `/api/gaps?range=${range}`),
+  /** The first few titles of the Gaps list, without its muted list and counts. */
+  mostAsked: (range: string, limit: number) =>
+    call<Pick<GapsReport, 'items' | 'lastResort'>>('GET', `/api/gaps?range=${range}&limit=${limit}`),
   muteTitle: (g: { profileId: string; type: string; imdbId: string }) =>
     call<void>('PUT', `/api/muted/${g.profileId}/${g.type}/${g.imdbId}`),
   unmuteTitle: (g: { profileId: string; type: string; imdbId: string }) =>

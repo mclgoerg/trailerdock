@@ -9,6 +9,7 @@ import { DetailPage } from './pages/DetailPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
 import { InsightsPage } from './pages/InsightsPage';
+import { LibraryPage } from './pages/LibraryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TitlePage } from './pages/TitlePage';
 import { Link, useRouter } from './router';
@@ -39,14 +40,14 @@ export function App() {
 
   const detail = /^\/history\/([0-9a-f]{8})$/.exec(path);
   const title = /^\/title\/(movie|series)\/(tt\d+)$/.exec(path);
-  const tab = path.startsWith('/title')
-    ? 'library'
-    : path.startsWith('/settings')
-      ? 'settings'
-      : path.startsWith('/history')
-        ? 'history'
-        : path.startsWith('/insights')
-          ? 'insights'
+  const tab = path.startsWith('/settings')
+    ? 'settings'
+    : path.startsWith('/history')
+      ? 'history'
+      : path.startsWith('/insights')
+        ? 'insights'
+        : path.startsWith('/library') || path.startsWith('/title')
+          ? 'library'
           : 'home';
   const user = session?.user?.name ?? session?.user?.email;
 
@@ -62,6 +63,9 @@ export function App() {
             <nav className="main" aria-label="Main">
               <Link to="/" aria-current={tab === 'home' ? 'page' : undefined}>
                 <Icon name="home" /> Home
+              </Link>
+              <Link to="/library" aria-current={tab === 'library' ? 'page' : undefined}>
+                <Icon name="library" /> Library
               </Link>
               <Link to="/history" aria-current={tab === 'history' ? 'page' : undefined}>
                 <Icon name="history" /> History
@@ -121,6 +125,8 @@ export function App() {
               <HistoryPage />
             ) : tab === 'insights' ? (
               <InsightsPage />
+            ) : tab === 'library' ? (
+              <LibraryPage />
             ) : (
               <HomePage />
             )}

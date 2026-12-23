@@ -18,7 +18,12 @@ const refreshBody = z.object({ profileId: z.string().regex(PROFILE_ID) }).strict
 const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not found' });
 
 /** The title page's routes: what it shows, "Refresh now" and the per-trailer marks. */
-export function registerTitleRoutes(app: FastifyInstance, services: Services): void {
+export function registerTitleRoutes(
+  app: FastifyInstance,
+  services: Services,
+  /** A mark changes a title's answer: cached lists of the profile are read again. */
+  changed: (profileId: string) => void,
+): void {
   const { profiles } = services;
   const page = createTitlePage(services.readDb, services.registry);
   const reader = createIndexReader(services.readDb);
@@ -84,6 +89,7 @@ export function registerTitleRoutes(app: FastifyInstance, services: Services): v
           if (!ok) return reply.code(409).send({ error: 'too many marked trailers' });
         }
         services.index?.titleChanged(profileId, imdbId, type);
+        changed(profileId);
         return reply.code(204).send();
       },
     });

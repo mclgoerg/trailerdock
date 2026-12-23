@@ -428,6 +428,50 @@ const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS requests_stats ON requests (ts, queued, profile_id, result, imdb_id, type);
   `,
   `
+  -- notification channels set up in the UI (the config holds secrets and never leaves the server) and what to send
+  CREATE TABLE notify_channels (
+    channel TEXT PRIMARY KEY,
+    config TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE notify_events (
+    name TEXT PRIMARY KEY,
+    enabled INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  -- which channels an alert goes to and which of them have it: a retry never sends twice through one that worked
+  ALTER TABLE alerts ADD COLUMN delivery TEXT;
+  -- titles whose new trailers a person wants to hear about; seen is the JSON list of trailer keys already served
+  CREATE TABLE watched_titles (
+    profile_id TEXT NOT NULL,
+    imdb_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    seen TEXT NOT NULL,
+    next_refresh INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, imdb_id, type)
+  ) WITHOUT ROWID;
+  CREATE INDEX watched_titles_next ON watched_titles (next_refresh);
+  -- "first trailer" is told once per title
+  CREATE TABLE notified_titles (
+    profile_id TEXT NOT NULL,
+    imdb_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, imdb_id, type)
+  ) WITHOUT ROWID;
+  -- the generic addon (host) a new trailer came from; null for other sources and older events
+  ALTER TABLE trailer_events ADD COLUMN source TEXT;
+  `,
+  // The Library lists every answer of a profile and shows the language and source of its first stream. Reading the JSON
+  // bodies for that takes seconds on a cold page cache, so the stream name gets its own column and a covering index
+  // (an index on a JSON expression does not cover). Rows an older image writes leave it NULL and are read from the body.
+  `
+  ALTER TABLE idx_answers ADD COLUMN first_stream TEXT;
+  UPDATE idx_answers SET first_stream = body ->> '$.items[0].title' WHERE trailers > 0;
+  CREATE INDEX idx_answers_library ON idx_answers (profile_id, imdb_id, type, result, trailers, first_stream, fingerprint);
+  CREATE INDEX idx_titles_library ON idx_titles (imdb_id, type, title, year, released, requests, last_requested, first_seen);
+  `,
+  `
   -- what a person said about single trailers of a title (use, wrong-language, wrong-title; no CHECK, so a mark can be added
   -- without rebuilding the table)
   CREATE TABLE title_marks (

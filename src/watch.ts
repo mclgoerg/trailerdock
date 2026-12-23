@@ -10,7 +10,11 @@ export interface WatchDeps {
   justwatchOpen?: () => boolean;
   /** Whether the id map could not be refreshed for days (the loaded map stays in use). */
   idMapStale?: () => boolean;
+  /** The catalog run of the client that just ended, if any. */
+  finishedRun?: () => { start: string; lookups: number; misses: number } | undefined;
   now?: () => number;
+  /** The host of the configured generic addon, when there is exactly one: an addon alert can then name it. */
+  addonHost?: () => string | undefined;
 }
 
 /**
@@ -31,20 +35,31 @@ export function createWatcher(deps: WatchDeps) {
         const strike = limiter.lastStrikeAt();
         if (strike > (seenStrike.get(name) ?? 0)) {
           seenStrike.set(name, strike);
+          const addon = name === 'addon' ? deps.addonHost?.() : undefined;
           deps.alerts.raise({
             kind: 'cloudflare',
             key: `strike:${name}`,
-            title: `${name}: Cloudflare challenge or rate-limit strike`,
+            title: `${name}${addon ? ` (${addon})` : ''}: Cloudflare challenge or rate-limit strike`,
             body: `The host was paused (${Math.round(limiter.pausedFor() / 60_000)} min left). Requests to ${name} fail fast until then.`,
           });
         }
       }
       for (const { id, since } of deps.insights.failingFor(deps.providerMinutes)) {
+        const addon = id === 'stremio-addon' ? deps.addonHost?.() : undefined;
         deps.alerts.raise({
           kind: 'provider_down',
           key: `provider_down:${id}`,
-          title: `Provider ${id} has been failing for ${Math.round((t - since) / 60_000)} min`,
+          title: `Provider ${id}${addon ? ` (${addon})` : ''} has been failing for ${Math.round((t - since) / 60_000)} min`,
           body: `No successful run of ${id} since ${new Date(since).toISOString()}.`,
+        });
+      }
+      const run = deps.finishedRun?.();
+      if (run) {
+        deps.alerts.raise({
+          kind: 'catalog_run',
+          key: `catalog_run:${run.start}`,
+          title: 'Your client refreshed its catalogs',
+          body: `${run.lookups} lookups, ${run.misses ? `${run.misses} not in the index yet` : 'all answered'}.`,
         });
       }
       if (deps.justwatchOpen?.()) {

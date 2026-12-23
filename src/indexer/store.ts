@@ -159,8 +159,8 @@ export function createIndexWriter(db: Db) {
     'INSERT OR REPLACE INTO idx_candidates (imdb_id, type, provider_id, languages, outcome, at) VALUES (?, ?, ?, ?, ?, ?)',
   );
   const putAnswer = db.prepare(
-    `INSERT OR REPLACE INTO idx_answers (profile_id, imdb_id, type, fingerprint, body, result, reason, trailers, built_at, fresh_until, provisional, optional_skipped)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO idx_answers (profile_id, imdb_id, type, fingerprint, body, result, reason, trailers, built_at, fresh_until, provisional, optional_skipped, first_stream)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   return {
     touchTitle(imdbId: string, type: MediaType, at: number, requests: number): void {
@@ -218,6 +218,7 @@ export function createIndexWriter(db: Db) {
         a.freshUntil,
         a.provisional ? 1 : 0,
         a.optionalSkipped ?? 0,
+        a.body.items[0]?.title ?? null,
       );
     },
   };
