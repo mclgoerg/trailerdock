@@ -50,7 +50,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=edge,branch=main
 
-      - name: Date of the id map snapshot baked into the image
+      - name: Build date (fresh id map snapshot and Alpine upgrade)
         id: snapshot
         run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
@@ -64,6 +64,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             IDMAP_SNAPSHOT=${{ steps.snapshot.outputs.date }}
+            APK_SNAPSHOT=${{ steps.snapshot.outputs.date }}
             IDMAP_REQUIRED=true
           sbom: true
           provenance: mode=max
