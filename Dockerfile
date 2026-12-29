@@ -35,6 +35,10 @@ const { createHash } = require('node:crypto'); const fs = require('node:fs');\
 " || [ "$IDMAP_REQUIRED" != true ]
 
 FROM node:26-alpine
+# Take Alpine's security fixes, and drop npm: the runtime only needs `node`, and npm's bundled packages carry CVEs.
+# Change APK_SNAPSHOT (e.g. the date) to upgrade again instead of reusing the cached layer.
+ARG APK_SNAPSHOT=2026-12-29
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 ENV NODE_ENV=production PORT=7000 DATA_DIR=/data IDMAP_BUNDLE_DIR=/app/idmap-bundle
 COPY --from=deps /app/node_modules ./node_modules
