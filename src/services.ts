@@ -271,7 +271,7 @@ export function createServices(env: Env, options: ServiceOptions = {}): Services
     cached,
     http,
     findCandidate: (payload) => resolver.findCandidate(payload),
-    limiter: upstreams.apple,
+    limiter: upstreams['apple-cdn'],
     drop: (key) => store.delete(key),
     log: options.logLine,
   });

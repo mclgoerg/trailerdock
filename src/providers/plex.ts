@@ -304,7 +304,8 @@ export function createPlexProvider({
     label: 'Plex / IVA',
     kind: 'direct',
     languages: PLEX_LANGUAGES,
-    timeoutMs: 12000,
+    // Outlasts the host queue (`maxWaitMs` 20 s) when the indexer works on many titles at once.
+    timeoutMs: 30_000,
     standalone: true,
     cacheKeyIds: () => [],
     hasIds: () => true,

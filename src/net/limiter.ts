@@ -1,7 +1,25 @@
 /**
  * Ported from trailers-ng `src/limiter.js` (MIT, Copyright (c) 2026 skoruppa; see THIRD_PARTY_NOTICES.md).
- * Changes: TypeScript, injectable clock, `RateLimitWaitError` instead of the addon's source error.
+ * Changes: TypeScript, injectable clock, `RateLimitWaitError` instead of the addon's source error, an urgent lane.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const urgentWork = new AsyncLocalStorage<boolean>();
+
+/**
+ * Runs `work` for somebody who is waiting: every request it makes goes before the background requests, in the gate and in the
+ * host queues (rates and pauses stay the same).
+ */
+export const asUrgent = <T>(work: () => T): T => urgentWork.run(true, work);
+
+/** Queue rank: a waiting person first, then second stages (`priority`), then new background work. */
+export const rankOf = (high: boolean): number => (urgentWork.getStore() ? 2 : high ? 1 : 0);
+
+/** Behind every job of the same or a higher rank. */
+export function insertByRank<T extends { rank: number }>(queue: T[], job: T): void {
+  const at = queue.findIndex((j) => j.rank < job.rank);
+  queue.splice(at === -1 ? queue.length : at, 0, job);
+}
 
 export class RateLimitWaitError extends Error {
   /**
@@ -106,7 +124,7 @@ export function createLimiter({
     resolve: (value: unknown) => void;
     reject: (reason: unknown) => void;
     expiry?: NodeJS.Timeout;
-    high?: boolean;
+    rank: number;
   }
   const queue: Job[] = [];
   let active = 0;
@@ -178,32 +196,28 @@ export function createLimiter({
     return undefined;
   };
 
-  const queueJob = <T>(task: () => Promise<T>, high: boolean): Promise<T> =>
+  const queueJob = <T>(task: () => Promise<T>, rank: number): Promise<T> =>
     new Promise<T>((resolve, rejectJob) => {
       const refused = reject();
       if (refused) return rejectJob(refused);
-      const job: Job = { task, resolve: resolve as (v: unknown) => void, reject: rejectJob, high };
+      const job: Job = { task, resolve: resolve as (v: unknown) => void, reject: rejectJob, rank };
       job.expiry = setTimeout(() => {
         const index = queue.indexOf(job);
         if (index === -1) return;
         queue.splice(index, 1);
         rejectJob(new RateLimitWaitError());
       }, maxWaitMs);
-      if (high) {
-        // After the other high-priority jobs, before the first normal one.
-        const firstNormal = queue.findIndex((j) => !j.high);
-        queue.splice(firstNormal === -1 ? queue.length : firstNormal, 0, job);
-      } else {
-        queue.push(job);
-      }
+      insertByRank(queue, job);
       pump();
     });
 
   const enqueue = async <T>(task: () => Promise<T>, high: boolean): Promise<T> => {
     const refused = reject();
     if (refused) throw refused;
+    // Read before the first await: the rank belongs to the caller.
+    const rank = rankOf(high);
     if (gate) await gate.admit(high);
-    return queueJob(task, high);
+    return queueJob(task, rank);
   };
 
   return Object.assign(<T>(task: () => Promise<T>) => enqueue(task, false), {

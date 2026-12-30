@@ -104,6 +104,7 @@ export function buildRegistry(env: Env, upstreams: Upstreams = createUpstreams()
     createAppleTvProvider({
       base: providerBase(env, 'APPLE', 'https://tv.apple.com'),
       limiter: upstreams.apple,
+      cdnLimiter: upstreams['apple-cdn'],
     }),
     createWebediaProvider({ baseOverride: webediaBase, limiter: upstreams.webedia }),
     createMubiProvider({ base: providerBase(env, 'MUBI', 'https://api.mubi.com'), limiter: upstreams.mubi }),

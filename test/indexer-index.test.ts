@@ -340,6 +340,32 @@ describe('indexer runs', () => {
       await world.app.close();
       world = await stubWorld({ en: true }, 'budget');
       expect(await warm(world)).toBe('waiting');
+      // a core host at its cap holds back a person's title too
+      expect(
+        await world.services.resolver.warm(
+          { profileId: world.profileId, imdbId: 'tt15398776', type: 'movie' },
+          { awaitStale: true, fragile: true },
+        ),
+      ).toBe('waiting');
+    });
+  });
+
+  describe("JustWatch's used-up daily budget", () => {
+    it('holds back a title a person asked for only; catalogue work is done with a final answer', async () => {
+      world = await stubWorld({});
+      const ids = world.services.ids;
+      const start = ids.start.bind(ids);
+      vi.spyOn(ids, 'start').mockImplementation((...args) => {
+        const staged = start(...args);
+        return { ...staged, done: staged.done.then((r) => ({ ...r, budgetBlocked: true })) };
+      });
+      expect(await warm(world)).toBe('warmed');
+      const item = { profileId: world.profileId, imdbId: 'tt15398776', type: 'movie' as const };
+      expect(await world.services.resolver.warm(item, { awaitStale: true, fragile: true })).toBe('waiting');
+      const indexer = world.services.index!.indexer!;
+      expect(await indexer.index({ ...item, priority: 2 })).toBe('warmed');
+      expect(await indexer.index({ ...item, priority: 1 })).toBe('waiting');
+      expect(indexer.reader.answer(world.profileId, item.imdbId, 'movie')!.provisional).toBe(false);
     });
   });
 
