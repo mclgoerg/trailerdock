@@ -26,7 +26,7 @@ export interface TrimmedMastersDeps {
   cached: ReturnType<typeof createCachedLookup>;
   http: Http;
   findCandidate: (payload: TokenPayload) => Promise<Candidate | undefined>;
-  /** The shared Apple rate limiter: the master fetch counts against it like every other Apple request. */
+  /** The shared limiter of Apple's CDN: the master fetch counts against it like every other playlist request. */
   limiter?: LimitFn;
   /** Removes a cache entry (a rebuild that fails with 404 must not leave the old playlist behind). */
   drop?: (key: string) => void;

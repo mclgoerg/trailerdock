@@ -1,5 +1,6 @@
 import { buildAnswer, fingerprint } from '../answer.js';
 import { inTransaction } from '../db/index.js';
+import { asUrgent } from '../net/limiter.js';
 import type { MediaType } from '../providers/types.js';
 import {
   isComplete,
@@ -249,11 +250,9 @@ export function createIndexer(
   async function indexTitle(item: IndexItem): Promise<IndexOutcome> {
     let found: WarmFound | undefined;
     const requested = isRequested(item.priority);
-    const outcome = await resolver.warm(item, {
-      awaitStale: true,
-      fragile: requested,
-      collect: (f) => (found = f),
-    });
+    const fetch = () =>
+      resolver.warm(item, { awaitStale: true, fragile: requested, collect: (f) => (found = f) });
+    const outcome = await (requested ? asUrgent(fetch) : fetch());
     if (outcome === 'gone') return outcome;
     const ran = found as WarmFound | undefined;
     const answered = answeredSources(reader.candidates(item.imdbId, item.type));

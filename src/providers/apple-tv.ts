@@ -59,11 +59,14 @@ export interface AppleTvOptions {
   /** Base of tv.apple.com (test override). */
   base?: string;
   limiter?: Limiter;
+  /** For the HLS playlists on Apple's CDN (default: `limiter`). */
+  cdnLimiter?: Limiter;
 }
 
 export function createAppleTvProvider({
   base = 'https://tv.apple.com',
   limiter = createLimiter({ concurrency: 4, intervalMs: 100, maxWaitMs: 4000 }),
+  cdnLimiter = limiter,
 }: AppleTvOptions = {}): TrailerProvider {
   const pageHosts = [new URL(base).hostname];
 
@@ -98,7 +101,7 @@ export function createAppleTvProvider({
       ctx.http,
       page.url,
       ctx.languages,
-      { allowHosts: PREVIEW_HOSTS, signal: ctx.signal, limiter, timeoutMs: 4000 },
+      { allowHosts: PREVIEW_HOSTS, signal: ctx.signal, limiter: cdnLimiter, timeoutMs: 4000 },
       MEDIA_HOSTS,
     );
     if (!result.ok) {
@@ -134,7 +137,7 @@ export function createAppleTvProvider({
     languages: 'all',
     label: 'Apple TV',
     kind: 'direct',
-    // The host queue may hold a request for up to 20 s (`apple.maxWaitMs`) when the indexer runs fast: the run must outlast it.
+    // The host queues may hold a request for up to 20 s (`maxWaitMs`) when the indexer runs fast: the run must outlast it.
     timeoutMs: 30_000,
     cacheKeyIds: (ids) => [ids.apple?.id],
     hasIds: (ids) => !!ids.apple,

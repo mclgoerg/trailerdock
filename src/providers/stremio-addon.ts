@@ -18,8 +18,10 @@ import { candidateId } from './util.js';
 const MAX_ENTRIES = 8;
 /** A series: one entry per season (the series-level one included) and the rest of the usual entries. */
 const MAX_SERIES_ENTRIES = 9;
-/** One addon's whole run (manifest, answer, checks) may take this long; the others are used regardless. */
+/** One request to an addon. */
 const ADDON_BUDGET_MS = 2800;
+/** One addon's whole run, the waits in the rate-limit queues included (they say nothing about the addon). */
+const ADDON_RUN_MS = 20_000;
 const RESOURCE_TTL_MS = 6 * 3600_000;
 
 /** `· DE`: the two-letter code after the separator that TrailerDock's own stream names (and other addons') use. */
@@ -338,7 +340,7 @@ export function createStremioAddonProvider({
     languages: 'all',
     label: 'Generic Stremio trailer addon',
     kind: 'direct',
-    timeoutMs: 12000,
+    timeoutMs: 30_000,
     cacheKeyIds: () => [],
     supports: () => true,
     async fetch(ctx) {
@@ -352,7 +354,7 @@ export function createStremioAddonProvider({
         bases.map(async (base, index) => {
           const started = Date.now();
           const host = new URL(base).hostname;
-          const budget = AbortSignal.timeout(ADDON_BUDGET_MS);
+          const budget = AbortSignal.timeout(ADDON_RUN_MS);
           const signal = AbortSignal.any([ctx.signal, budget]);
           try {
             const run = await fromAddon(ctx, base, index, signal);
@@ -366,14 +368,18 @@ export function createStremioAddonProvider({
             });
             return run;
           } catch (error) {
+            // A request that got no answer in its own time, or a run over its whole time.
+            const slow = budget.aborted || (error as { kind?: string }).kind === 'timeout';
             ctx.addonRun?.({
               host,
-              status: budget.aborted ? 'timeout' : 'failed',
+              status: slow ? 'timeout' : 'failed',
               durationMs: Date.now() - started,
               direct: 0,
               youtube: 0,
             });
-            throw budget.aborted ? new Error(`no answer within ${ADDON_BUDGET_MS / 1000} s`) : error;
+            throw slow
+              ? new Error(`no answer within ${(budget.aborted ? ADDON_RUN_MS : ADDON_BUDGET_MS) / 1000} s`)
+              : error;
           }
         }),
       );

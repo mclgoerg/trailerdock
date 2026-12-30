@@ -635,7 +635,10 @@ export function createResolver(deps: ResolveDeps) {
     options: {
       /** A stale provider answer is refetched and waited for (the index wants the fresh one, not the old one). */
       awaitStale?: boolean;
-      /** A person asked for this title: bot-protected sources (Webedia) and fallback portals run too. */
+      /**
+       * A person asked for this title: bot-protected sources (Webedia) and fallback portals run too, and a used-up JustWatch
+       * budget is waited out.
+       */
       fragile?: boolean;
       /** Receives what the run found (ids, title info, every provider outcome) once the pipeline is done. */
       collect?: (found: WarmFound) => void;
@@ -717,8 +720,10 @@ export function createResolver(deps: ResolveDeps) {
       );
       return 'deferred';
     }
-    // A core host's day budget (Plex with its cap) or JustWatch's is used up: the title waits for the next UTC day, once.
-    if (blocked.length || state.budgetBlocked) {
+    // A core host's day budget (Plex with its cap) is used up: the title waits for the next UTC day. JustWatch's (100 a day)
+    // only holds back titles a person asked for: a catalogue of thousands could never catch up on it, so its titles are done
+    // and get their Apple id at a normal refresh.
+    if (blocked.length || (state.budgetBlocked && options.fragile)) {
       if (blocked.length)
         deps.logLine?.(
           `background ${args.imdbId} waits for the daily budget: ${blocked.map((r) => `${r.provider.id}: ${r.skipped}`).join('; ')}`,
