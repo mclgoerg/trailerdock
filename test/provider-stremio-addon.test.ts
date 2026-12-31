@@ -8,6 +8,8 @@ import {
   urlEvidence,
   youtubeIdFromUrl,
 } from '../src/providers/stremio-addon.js';
+import { createFileHosts } from '../src/providers/file-hosts.js';
+import { createLimiter } from '../src/net/limiter.js';
 import { parseSeason } from '../src/selection/label.js';
 import type { AddonRun } from '../src/providers/types.js';
 import { fakeFetch, fixture } from './helpers/fake-fetch.js';
@@ -343,5 +345,95 @@ describe('generic stremio addon', () => {
     await expect(
       createStremioAddonProvider().fetch(makeCtx(down, { imdbId: 'tt1', addonUrls: ['https://a.example/'] })),
     ).rejects.toThrow();
+  });
+
+  describe('a file host that pushes back', () => {
+    const challenge = () =>
+      new Response('<html></html>', { status: 403, headers: { 'cf-mitigated': 'challenge' } });
+    const limited = (retryAfter?: string) => () =>
+      new Response('', { status: 429, headers: retryAfter ? { 'retry-after': retryAfter } : {} });
+    const answer = {
+      meta: {
+        trailerStreams: [
+          { title: 'HLS', url: 'https://files.example/a.m3u8' },
+          { title: 'no extension', url: 'https://files.example/play?id=1' },
+          { title: 'Good 1080p', url: 'https://cdn.example/t.mp4' },
+        ],
+      },
+    };
+    const world = (file: () => Response) => {
+      const fake = fakeFetch([
+        [/addon\.example\/manifest\.json/, { resources: ['meta'] }],
+        [/addon\.example\/meta/, answer],
+        [/files\.example/, file],
+      ]);
+      let started = 0;
+      const limiter = createLimiter({
+        concurrency: 2,
+        intervalMs: 0,
+        onStart: () => (started += 1),
+      });
+      const provider = createStremioAddonProvider({ limiter });
+      const fetch = async () => {
+        const ctx = makeCtx(fake, { imdbId: 'tt1', addonUrls: ['https://addon.example/'] });
+        const out = await provider.fetch(ctx);
+        return { urls: out.map((c) => c.url), partials: ctx.partials };
+      };
+      const fileCalls = () => fake.calls.filter((u) => u.includes('files.example')).length;
+      return { fake, limiter, fetch, fileCalls, started: () => started };
+    };
+
+    it.each([
+      ['a Cloudflare challenge', challenge],
+      ['a 429', limited()],
+      ['a 429 with a long Retry-After', limited('900')],
+    ])('%s: only that host is left alone, the other entries stay', async (_, reply) => {
+      const w = world(reply);
+      expect(await w.fetch()).toEqual({ urls: ['https://cdn.example/t.mp4'], partials: [] });
+      expect(w.limiter.pausedFor()).toBe(0);
+      // one request reached the host; the second entry was skipped without asking
+      expect(w.fileCalls()).toBe(1);
+      // manifest, meta and that one file request went through the addon's limiter (rate, gate, ledger)
+      expect(w.started()).toBe(3);
+
+      expect(await w.fetch()).toEqual({ urls: ['https://cdn.example/t.mp4'], partials: [] });
+      expect(w.fileCalls()).toBe(1);
+      expect(w.started()).toBe(4);
+    });
+
+    it('a challenge from the addon itself still pauses the addon family', async () => {
+      const fake = fakeFetch([[/addon\.example/, challenge]]);
+      const limiter = createLimiter({ intervalMs: 0 });
+      const ctx = makeCtx(fake, { imdbId: 'tt1', addonUrls: ['https://addon.example/'] });
+      await expect(createStremioAddonProvider({ limiter }).fetch(ctx)).rejects.toThrow(/challenge/);
+      expect(limiter.pausedFor()).toBeGreaterThan(0);
+    });
+
+    it('a link on the addon host itself counts as the addon', async () => {
+      const fake = fakeFetch([
+        [/manifest\.json/, { resources: ['meta'] }],
+        [/\/meta\//, { meta: { trailerStreams: [{ url: 'https://addon.example/a.m3u8' }] } }],
+        [/a\.m3u8/, challenge],
+      ]);
+      const limiter = createLimiter({ intervalMs: 0 });
+      const ctx = makeCtx(fake, { imdbId: 'tt1', addonUrls: ['https://addon.example/'] });
+      await createStremioAddonProvider({ limiter }).fetch(ctx);
+      expect(limiter.pausedFor()).toBeGreaterThan(0);
+    });
+
+    it('the pause doubles until a success, and ends', async () => {
+      let t = 0;
+      const hosts = createFileHosts(createLimiter({ intervalMs: 0 }), () => t);
+      const host = hosts('files.example');
+      expect(host.strike!(10, 1000)).toBe(10);
+      await expect(host(async () => 1)).rejects.toThrow(/paused/);
+      await expect(hosts('other.example')(async () => 1)).resolves.toBe(1);
+      t = 11;
+      await expect(host(async () => 1)).resolves.toBe(1);
+      expect(host.strike!(10, 1000)).toBe(20);
+      t = 100;
+      host.settle!();
+      expect(host.strike!(10, 1000)).toBe(10);
+    });
   });
 });

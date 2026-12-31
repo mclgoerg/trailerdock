@@ -132,7 +132,7 @@ first, there and in the host queues) and
 raise both on an address of your own. `UPSTREAM_DAILY_CAPS` (for example `plex=25000`) sets or changes the daily cap of any host. A title whose core provider hit its cap waits for the next UTC day (once, no retries meanwhile, its answer provisional); an optional provider at its cap is just skipped. The caps and the requests used today are on Insights. Only the Webedia video pages
 that can matter are fetched (the listing's titles skip non-trailers and languages nobody asked for; a film takes at most eight
 video pages, a series one page per season plus the series-level one, at most nine). Listing and video pages are cached in memory, ids for weeks, trimmed HLS masters for a day;
-each generic addon runs under its own time budget (2.8 s a request, 20 s a run with the queue waits). More titles at once
+each generic addon runs under its own time budget (2.8 s a request, 20 s a run with the queue waits). A file host linked in an addon's answer that serves a challenge or a 429 is paused on its own (10 min, doubling up to 2 h, in memory); the addon keeps running and only that host's entries are left out. More titles at once
 (`INDEX_CONCURRENCY`) make the host queues longer: the waits and provider timeouts are sized for about eight. The serving thread (playback, look-ups from the UI) keeps the per-host
 rates and honours the pauses the indexer persisted (a host that answered 429 or a challenge is left alone by playback too), but
 has no daily budgets and never spends JustWatch's requests; apart from that, a person playing a trailer is not refused. A request
