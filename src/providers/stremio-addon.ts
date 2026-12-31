@@ -10,6 +10,7 @@ import { parseTag } from '../selection/language.js';
 import { pickPerSeason } from '../selection/seasons.js';
 import { trailerLanguage } from './mubi.js';
 import { parseExpiry, stableUrlKey } from './expiry.js';
+import { createFileHosts } from './file-hosts.js';
 import { probeHlsMaster } from './hls-probe.js';
 import type { AudioInfo, Candidate, LookupContext, TrailerProvider } from './types.js';
 import { LANGUAGE_NAMES, namedLanguage } from './language-names.js';
@@ -164,6 +165,7 @@ export function createStremioAddonProvider({
 }: { limiter?: Limiter } = {}): TrailerProvider {
   // Which resource an addon serves rarely changes: remembered so a warm burst needs one request per title.
   const resources = new Map<string, { at: number; resource: 'meta' | 'stream' }>();
+  const fileHost = createFileHosts(limiter);
 
   async function fromAddon(
     ctx: LookupContext,
@@ -247,10 +249,13 @@ export function createStremioAddonProvider({
         });
         continue;
       }
+      // A link to the addon's own host is a request to the addon; any other host is paused on its own.
+      const linkHost = new URL(url).hostname;
+      const fileLimiter = linkHost === host ? limiter : fileHost(linkHost);
       if (!DIRECT_EXT.test(new URL(url).pathname)) {
         // No video extension: accept only when the server says it is video or HLS.
         const type = await ctx.http
-          .get(url, { publicOnly: true, headersOnly: true, signal, limiter, timeoutMs: 2000 })
+          .get(url, { publicOnly: true, headersOnly: true, signal, limiter: fileLimiter, timeoutMs: 2000 })
           .then((r) => (r.status >= 200 && r.status < 300 ? (r.headers.get('content-type') ?? '') : ''))
           .catch((error: Error) => {
             if ((error as { kind?: string }).kind !== 'blocked') failed += 1;
@@ -304,7 +309,7 @@ export function createStremioAddonProvider({
           ctx.http,
           url,
           ctx.languages,
-          { publicOnly: true, signal, limiter, timeoutMs: 2000 },
+          { publicOnly: true, signal, limiter: fileLimiter, timeoutMs: 2000 },
           undefined,
         ).catch((error: Error) => {
           // A blocked host is a deliberate refusal, not a transient failure.
