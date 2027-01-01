@@ -10,6 +10,7 @@ import { parseTag } from '../selection/language.js';
 import { pickPerSeason } from '../selection/seasons.js';
 import { trailerLanguage } from './mubi.js';
 import { parseExpiry, stableUrlKey } from './expiry.js';
+import { createFileHosts } from './file-hosts.js';
 import { probeHlsMaster } from './hls-probe.js';
 import type { AudioInfo, Candidate, LookupContext, TrailerProvider } from './types.js';
 import { LANGUAGE_NAMES, namedLanguage } from './language-names.js';
@@ -18,8 +19,10 @@ import { candidateId } from './util.js';
 const MAX_ENTRIES = 8;
 /** A series: one entry per season (the series-level one included) and the rest of the usual entries. */
 const MAX_SERIES_ENTRIES = 9;
-/** One addon's whole run (manifest, answer, checks) may take this long; the others are used regardless. */
+/** One request to an addon. */
 const ADDON_BUDGET_MS = 2800;
+/** One addon's whole run, the waits in the rate-limit queues included (they say nothing about the addon). */
+const ADDON_RUN_MS = 20_000;
 const RESOURCE_TTL_MS = 6 * 3600_000;
 
 /** `· DE`: the two-letter code after the separator that TrailerDock's own stream names (and other addons') use. */
@@ -162,6 +165,7 @@ export function createStremioAddonProvider({
 }: { limiter?: Limiter } = {}): TrailerProvider {
   // Which resource an addon serves rarely changes: remembered so a warm burst needs one request per title.
   const resources = new Map<string, { at: number; resource: 'meta' | 'stream' }>();
+  const fileHost = createFileHosts(limiter);
 
   async function fromAddon(
     ctx: LookupContext,
@@ -245,10 +249,13 @@ export function createStremioAddonProvider({
         });
         continue;
       }
+      // A link to the addon's own host is a request to the addon; any other host is paused on its own.
+      const linkHost = new URL(url).hostname;
+      const fileLimiter = linkHost === host ? limiter : fileHost(linkHost);
       if (!DIRECT_EXT.test(new URL(url).pathname)) {
         // No video extension: accept only when the server says it is video or HLS.
         const type = await ctx.http
-          .get(url, { publicOnly: true, headersOnly: true, signal, limiter, timeoutMs: 2000 })
+          .get(url, { publicOnly: true, headersOnly: true, signal, limiter: fileLimiter, timeoutMs: 2000 })
           .then((r) => (r.status >= 200 && r.status < 300 ? (r.headers.get('content-type') ?? '') : ''))
           .catch((error: Error) => {
             if ((error as { kind?: string }).kind !== 'blocked') failed += 1;
@@ -302,7 +309,7 @@ export function createStremioAddonProvider({
           ctx.http,
           url,
           ctx.languages,
-          { publicOnly: true, signal, limiter, timeoutMs: 2000 },
+          { publicOnly: true, signal, limiter: fileLimiter, timeoutMs: 2000 },
           undefined,
         ).catch((error: Error) => {
           // A blocked host is a deliberate refusal, not a transient failure.
@@ -338,7 +345,7 @@ export function createStremioAddonProvider({
     languages: 'all',
     label: 'Generic Stremio trailer addon',
     kind: 'direct',
-    timeoutMs: 12000,
+    timeoutMs: 30_000,
     cacheKeyIds: () => [],
     supports: () => true,
     async fetch(ctx) {
@@ -352,7 +359,7 @@ export function createStremioAddonProvider({
         bases.map(async (base, index) => {
           const started = Date.now();
           const host = new URL(base).hostname;
-          const budget = AbortSignal.timeout(ADDON_BUDGET_MS);
+          const budget = AbortSignal.timeout(ADDON_RUN_MS);
           const signal = AbortSignal.any([ctx.signal, budget]);
           try {
             const run = await fromAddon(ctx, base, index, signal);
@@ -366,14 +373,18 @@ export function createStremioAddonProvider({
             });
             return run;
           } catch (error) {
+            // A request that got no answer in its own time, or a run over its whole time.
+            const slow = budget.aborted || (error as { kind?: string }).kind === 'timeout';
             ctx.addonRun?.({
               host,
-              status: budget.aborted ? 'timeout' : 'failed',
+              status: slow ? 'timeout' : 'failed',
               durationMs: Date.now() - started,
               direct: 0,
               youtube: 0,
             });
-            throw budget.aborted ? new Error(`no answer within ${ADDON_BUDGET_MS / 1000} s`) : error;
+            throw slow
+              ? new Error(`no answer within ${(budget.aborted ? ADDON_RUN_MS : ADDON_BUDGET_MS) / 1000} s`)
+              : error;
           }
         }),
       );

@@ -50,8 +50,9 @@ fingerprint). A failed refresh never replaces a good stored answer.
   up) is skipped, not failed, and the title is published with what the other sources found. What happens next depends on
   the source: an _optional_ source is simply asked again when the title is refreshed anyway (no extra retry). When a
   _core_ source was unavailable the answer is provisional and the title returns to the list after 1 h, 4 h, then 24 h
-  (dropped after five such runs). A title that only lacks an Apple id because JustWatch's daily budget ran out waits for
-  the next UTC day, up to seven times, without becoming provisional.
+  (dropped after five such runs). A title a person asked for that only lacks an Apple id because JustWatch's daily budget
+  ran out waits for the next UTC day, up to seven times, without becoming provisional. Catalogue work (priority 2 to 4) is
+  done at once: its next regular refresh asks again, and the answer's decision log names the reason.
 - **Budget:** `INDEX_DAILY_BUDGET` counts the upstream requests of the indexer per UTC day. When it is used up, only
   titles a person asked for (priority 0 and 1) still run until midnight UTC; seeds, catalogue traffic, refreshes and
   backfill wait. Per-host caps always apply (next section).
@@ -114,7 +115,8 @@ are skipped (see "How answers are made"). A pause survives a restart.
 | Host                  | Rate (burst) | Daily cap | After a 429 or challenge   |
 | --------------------- | ------------ | --------- | -------------------------- |
 | Webedia (Filmstarts…) | 0.1/s (6)    | 800       | paused for 24 h            |
-| Apple                 | 1/s (4)      | -         | 10 min, doubling up to 2 h |
+| Apple TV pages        | 2/s (4)      | -         | 10 min, doubling up to 2 h |
+| Apple CDN (playlists) | 4/s (8)      | -         | 10 min, doubling up to 2 h |
 | Plex / IVA            | 2/s (4)      | -         | 10 min, doubling up to 2 h |
 | MUBI                  | 2/s (4)      | -         | 10 min, doubling up to 2 h |
 | JustWatch             | 1/s (2)      | 100       | 10 min, doubling up to 2 h |
@@ -124,12 +126,14 @@ are skipped (see "How answers are made"). A pause survives a restart.
 | Id map (GitHub)       | 1/s (4)      | -         | counted, never held back   |
 
 On top of that the indexer makes at most `INDEX_REQUESTS_PER_SEC` (default 4) requests per second in total (one fair queue in
-front of the hosts; a request waits for its turn and never times out in it) and
+front of the hosts; a request waits for its turn and never times out in it; the requests of a title a person asked for go
+first, there and in the host queues) and
 `INDEX_DAILY_BUDGET` (default 3000) requests per day for priority 2 and below. Defaults are conservative for a new install;
 raise both on an address of your own. `UPSTREAM_DAILY_CAPS` (for example `plex=25000`) sets or changes the daily cap of any host. A title whose core provider hit its cap waits for the next UTC day (once, no retries meanwhile, its answer provisional); an optional provider at its cap is just skipped. The caps and the requests used today are on Insights. Only the Webedia video pages
 that can matter are fetched (the listing's titles skip non-trailers and languages nobody asked for; a film takes at most eight
 video pages, a series one page per season plus the series-level one, at most nine). Listing and video pages are cached in memory, ids for weeks, trimmed HLS masters for a day;
-each generic addon runs under its own time budget. The serving thread (playback, look-ups from the UI) keeps the per-host
+each generic addon runs under its own time budget (2.8 s a request, 20 s a run with the queue waits). A file host linked in an addon's answer that serves a challenge or a 429 is paused on its own (10 min, doubling up to 2 h, in memory); the addon keeps running and only that host's entries are left out. More titles at once
+(`INDEX_CONCURRENCY`) make the host queues longer: the waits and provider timeouts are sized for about eight. The serving thread (playback, look-ups from the UI) keeps the per-host
 rates and honours the pauses the indexer persisted (a host that answered 429 or a challenge is left alone by playback too), but
 has no daily budgets and never spends JustWatch's requests; apart from that, a person playing a trailer is not refused. A request
 the limiters refuse is not a failure of the provider: the title is deferred and fetched again a few minutes later.

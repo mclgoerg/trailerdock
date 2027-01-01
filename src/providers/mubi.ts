@@ -122,7 +122,8 @@ export function createMubiProvider({
     countries: marketCountries('mubi'),
     label: 'MUBI',
     kind: 'direct',
-    timeoutMs: 12000,
+    // Outlasts the host queue (`maxWaitMs` 20 s) when the indexer works on many titles at once.
+    timeoutMs: 30_000,
     // The audio language of a file depends on the title's original language.
     cacheKeyIds: (ids) => [ids.mubi, ids.originalLanguage],
     hasIds: (ids) => !!ids.mubi,

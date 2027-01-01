@@ -1,12 +1,13 @@
 import type { CacheStore } from '../cache/store.js';
 import { dayKey, type Counters } from '../counters.js';
 import type { Db } from '../db/index.js';
-import { createLimiter, type Limiter } from './limiter.js';
+import { createLimiter, insertByRank, rankOf, type Limiter } from './limiter.js';
 
 /** Every upstream host family: one limiter each, shared by everything in the process. */
 export const UPSTREAM_NAMES = [
   'webedia',
   'apple',
+  'apple-cdn',
   'mubi',
   'justwatch',
   'tmdb',
@@ -59,11 +60,14 @@ export const HOST_POLICY: Record<UpstreamName, HostPolicy> = {
     daily: 800,
     strikePauseMs: 24 * 3600_000,
   },
-  apple: { concurrency: 2, intervalMs: 200, maxWaitMs: 20_000, perSec: 1, burst: 4 },
-  mubi: { concurrency: 2, intervalMs: 300, maxWaitMs: 6000, perSec: 2, burst: 4 },
+  // The tv.apple.com pages, and apart from them the HLS playlists on Apple's CDN (play-edge, vod-*): a 429 on one does not
+  // pause the other. Waits are long enough for a queue of titles the indexer works on in parallel (see `timeoutMs`).
+  apple: { concurrency: 2, intervalMs: 200, maxWaitMs: 20_000, perSec: 2, burst: 4 },
+  'apple-cdn': { concurrency: 4, intervalMs: 100, maxWaitMs: 20_000, perSec: 4, burst: 8 },
+  mubi: { concurrency: 2, intervalMs: 300, maxWaitMs: 20_000, perSec: 2, burst: 4 },
   justwatch: { concurrency: 1, intervalMs: 500, maxWaitMs: 5000, perSec: 1, burst: 2, daily: 100 },
   tmdb: { concurrency: 4, intervalMs: 100, maxWaitMs: 4000, perSec: 15, burst: 20 },
-  plex: { concurrency: 2, intervalMs: 300, maxWaitMs: 6000, perSec: 2, burst: 4 },
+  plex: { concurrency: 2, intervalMs: 300, maxWaitMs: 20_000, perSec: 2, burst: 4 },
   itunes: { concurrency: 1, intervalMs: 400, maxWaitMs: 8000, perSec: 0.3, burst: 3 },
   comingsoon: { concurrency: 2, intervalMs: 500, maxWaitMs: 6000, perSec: 1, burst: 3 },
   filmweb: { concurrency: 2, intervalMs: 500, maxWaitMs: 6000, perSec: 1, burst: 3 },
@@ -72,7 +76,7 @@ export const HOST_POLICY: Record<UpstreamName, HostPolicy> = {
   kinode: { concurrency: 2, intervalMs: 700, maxWaitMs: 6000, perSec: 1, burst: 3 },
   mediathek: { concurrency: 1, intervalMs: 1000, maxWaitMs: 6000, perSec: 1, burst: 2 },
   // Generic Stremio trailer addons (Trailerio, ...): one limiter for all of them, paused as a whole on a 429.
-  addon: { concurrency: 2, intervalMs: 300, maxWaitMs: 4000, perSec: 3, burst: 6 },
+  addon: { concurrency: 2, intervalMs: 300, maxWaitMs: 15_000, perSec: 3, burst: 6 },
   // Titles, years and posters for every indexed title (about 8,000 requests on a day with a full warm run).
   cinemeta: { concurrency: 4, intervalMs: 50, maxWaitMs: 8000, perSec: 8, burst: 16 },
   // The central id map from GitHub: a manifest and one file (plus the redirect hop) a day; counted, never refused.
@@ -109,20 +113,20 @@ export const dailyCapOf = (name: UpstreamName, caps?: DailyCaps): number | undef
   caps && name in caps ? (caps[name] ?? undefined) : HOST_POLICY[name].daily;
 
 /** The upstream a provider's requests go through (the Mediathek and ARD providers share one host family). */
-const UPSTREAM_OF: Record<string, UpstreamName> = {
-  'apple-tv': 'apple',
-  webedia: 'webedia',
-  mubi: 'mubi',
-  plex: 'plex',
-  itunes: 'itunes',
-  comingsoon: 'comingsoon',
-  filmweb: 'filmweb',
-  ecartelera: 'ecartelera',
-  moviejones: 'moviejones',
-  kinode: 'kinode',
-  mediathek: 'mediathek',
-  ard: 'mediathek',
-  'stremio-addon': 'addon',
+const UPSTREAM_OF: Record<string, readonly UpstreamName[]> = {
+  'apple-tv': ['apple', 'apple-cdn'],
+  webedia: ['webedia'],
+  mubi: ['mubi'],
+  plex: ['plex'],
+  itunes: ['itunes'],
+  comingsoon: ['comingsoon'],
+  filmweb: ['filmweb'],
+  ecartelera: ['ecartelera'],
+  moviejones: ['moviejones'],
+  kinode: ['kinode'],
+  mediathek: ['mediathek'],
+  ard: ['mediathek'],
+  'stremio-addon': ['addon'],
 };
 
 const LEDGER_PREFIX = 'req:';
@@ -169,7 +173,7 @@ export type Ledger = ReturnType<typeof createLedger>;
 
 /**
  * One token bucket for all hosts together: the indexer's global request rate. `take()` returns ms to wait (0: go, and a
- * token is spent). `admit()` is a fair FIFO on top of it (`high` jobs go before the normal ones), so every request gets
+ * token is spent). `admit()` is a fair FIFO on top of it (`high` jobs go before the normal ones, urgent ones before both), so every request gets
  * its turn instead of racing the others against its own wait limit.
  */
 export function createGate(
@@ -179,7 +183,7 @@ export function createGate(
 ) {
   let tokens = burst;
   let refilled = now();
-  const waiting: { release: () => void; high: boolean }[] = [];
+  const waiting: { release: () => void; rank: number }[] = [];
   let timer: NodeJS.Timeout | undefined;
   const take = (): number => {
     const t = now();
@@ -207,11 +211,7 @@ export function createGate(
     take,
     admit: (high = false): Promise<void> =>
       new Promise<void>((release) => {
-        const entry = { release, high };
-        if (high) {
-          const firstNormal = waiting.findIndex((w) => !w.high);
-          waiting.splice(firstNormal === -1 ? waiting.length : firstNormal, 0, entry);
-        } else waiting.push(entry);
+        insertByRank(waiting, { release, rank: rankOf(high) });
         if (!timer) drain();
       }),
     waiting: (): number => waiting.length,
@@ -292,15 +292,18 @@ export function hostBlock(
   upstreams: Upstreams,
   providerId: string,
 ): { message: string; reason: 'paused' | 'budget' } | undefined {
-  const name = UPSTREAM_OF[providerId];
-  const limiter = name ? upstreams[name] : undefined;
-  if (!limiter) return undefined;
-  if (limiter.pausedFor() > 0)
-    return {
-      message: `${name} is paused for ${Math.ceil(limiter.pausedFor() / 60_000)} more min (429 or challenge)`,
-      reason: 'paused',
-    };
-  if (limiter.exhausted())
-    return { message: `daily request budget of ${name} used up (${limiter.dailyBudget})`, reason: 'budget' };
+  for (const name of UPSTREAM_OF[providerId] ?? []) {
+    const limiter = upstreams[name];
+    if (limiter.pausedFor() > 0)
+      return {
+        message: `${name} is paused for ${Math.ceil(limiter.pausedFor() / 60_000)} more min (429 or challenge)`,
+        reason: 'paused',
+      };
+    if (limiter.exhausted())
+      return {
+        message: `daily request budget of ${name} used up (${limiter.dailyBudget})`,
+        reason: 'budget',
+      };
+  }
   return undefined;
 }

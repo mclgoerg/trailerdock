@@ -8,6 +8,7 @@ import { startIdMapRefresh } from '../ids/idmap-schedule.js';
 import { createImpactRunner } from '../impact.js';
 import { prunePerf } from '../metrics.js';
 import { createServices } from '../services.js';
+import { clearBudgetRepeats } from './budget-repeats.js';
 import { createIndexer } from './core.js';
 import { createSeeder, startSeeding } from './seeding.js';
 import { handleMessage, type FromIndexer, type ToIndexer } from './client.js';
@@ -57,6 +58,14 @@ try {
   if (moved) log(`index: ${moved} clicks older than 10 min moved to catalogue priority`);
 } catch (error) {
   log(`index: priority migration failed: ${(error as Error).message}`);
+}
+
+try {
+  const cleared = clearBudgetRepeats(services);
+  if (cleared)
+    log(`index: ${cleared} finished titles removed from the list (daily re-runs for JustWatch's budget)`);
+} catch (error) {
+  log(`index: clearing the budget re-runs failed: ${(error as Error).message}`);
 }
 
 services.metrics.start();
