@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1](https://github.com/mclgoerg/trailerdock/compare/v0.2.0...v0.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **addon:** a pushing-back file host no longer pauses the whole addon family ([#28](https://github.com/mclgoerg/trailerdock/issues/28)) ([c174918](https://github.com/mclgoerg/trailerdock/commit/c1749185541d2c5eab27949ec0342514d5edce78))
+
+
+### Performance Improvements
+
+* **index:** raise index throughput and stop daily re-runs for JustWatch's budget ([#26](https://github.com/mclgoerg/trailerdock/issues/26)) ([3388ff4](https://github.com/mclgoerg/trailerdock/commit/3388ff4c843f0b415ad451b969ea89ffd630a280))
+
 ## [0.2.0](https://github.com/mclgoerg/trailerdock/compare/v0.1.0...v0.2.0) (2026-12-29)
 
 
